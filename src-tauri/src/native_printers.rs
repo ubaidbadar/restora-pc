@@ -86,7 +86,9 @@ impl PrintState {
         let printer = match request.printer {
             Some(name) if !name.trim().is_empty() && name.len() <= 800 => name,
             Some(_) => return Err("Invalid Windows printer name".into()),
-            None => default_printer().ok_or("Set a Windows default thermal printer before printing")?,
+            None => {
+                default_printer().ok_or("Set a Windows default thermal printer before printing")?
+            }
         };
         let installed = enumerate_printers()?;
         if !installed.iter().any(|name| name == &printer) {

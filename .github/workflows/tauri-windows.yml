@@ -57,9 +57,13 @@ jobs:
       - name: Validate React and TypeScript
         run: |
           yarn typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           yarn lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           yarn test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           yarn desktop:test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build this repository's React assets for native resource tests
         run: yarn build
       - name: Rust formatting
