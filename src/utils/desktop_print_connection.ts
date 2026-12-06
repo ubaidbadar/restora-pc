@@ -29,6 +29,7 @@ export interface CloudPrintJob {
 
 const client = axios.create({ baseURL: `${apiOrigin}/api/v1/print-agent`, timeout: 15000, withCredentials: false });
 const connections = new Map<string, DesktopConnection>();
+const polling = new Set<string>();
 const storageKey = (scope: string) => `desktop-print:${scope}`;
 export const desktopPrintScope = () => {
   const me = useAuthStore.getState().me;
@@ -40,6 +41,7 @@ export const desktopConnection = () => connections.get(desktopPrintScope());
 export const listWindowsPrinters = () => invoke<WindowsPrinter[]>('native_printers');
 export async function loadDesktopConnection(scope: string) {
   if (!scope) return undefined;
+  if (connections.has(scope)) return connections.get(scope);
   const saved = await offlineDb.get<DesktopConnection>(storageKey(scope));
   if (saved && !connections.has(scope)) connections.set(scope, saved);
   return connections.get(scope);
@@ -54,20 +56,31 @@ export async function connectDesktopPrinting(name: string) {
   if (!scope || !branchId) throw new Error('Select your restaurant branch first');
   const printers = (await listWindowsPrinters()).map(p => p.name);
   if (!printers.length) throw new Error('Install a Windows thermal printer first');
+  if (desktopPrintScope() !== scope) throw new Error('Restaurant changed during connection');
   const { data: agent } = await api.post<PrintAgent>('/print-agents', { name, client: 'desktop' });
   if (desktopPrintScope() !== scope) throw new Error('Restaurant changed during connection');
   if (agent.client !== 'desktop' || agent.branchId !== branchId || !agent.pairing?.code) throw new Error('The server does not support desktop printing yet');
   const { data } = await client.post<{ token: string; agent: Pick<PrintAgent, '_id' | 'branchId'>; printers: Printer[] }>('/pair', { code: agent.pairing.code, version: 'desktop-0.2.0', client: 'desktop', printers });
+  if (desktopPrintScope() !== scope) throw new Error('Restaurant changed during connection');
   if (data.agent._id !== agent._id || data.agent.branchId !== branchId || !data.token) throw new Error('Invalid desktop connection');
   const connection = { agentId: agent._id, token: data.token, branchId, printers: data.printers };
   await save(scope, connection);
   return connection;
 }
 export async function pollDesktopPrinting(scope: string, active: () => boolean) {
+  if (!scope || polling.has(scope)) return;
+  polling.add(scope);
+  try {
+    await pollConnectedDesktop(scope, active);
+  } finally {
+    polling.delete(scope);
+  }
+}
+async function pollConnectedDesktop(scope: string, active: () => boolean) {
   const connection = await loadDesktopConnection(scope);
   if (!connection || !active() || desktopPrintScope() !== scope) return;
   const options = { headers: { Authorization: `Bearer ${connection.token}` } };
-  const current = () => active() && desktopPrintScope() === scope;
+  const current = () => active() && desktopPrintScope() === scope && connections.get(scope)?.token === connection.token;
   try {
     const printers = (await listWindowsPrinters()).map(p => p.name);
     if (!current()) return;
@@ -90,8 +103,10 @@ export async function pollDesktopPrinting(scope: string, active: () => boolean) 
     }
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      connections.delete(scope);
-      await offlineDb.set(storageKey(scope), null);
+      if (connections.get(scope)?.token === connection.token) {
+        connections.delete(scope);
+        await offlineDb.set(storageKey(scope), null);
+      }
     }
     // Network failures are not a disconnect; leave the queued slips for the next poll.
   }

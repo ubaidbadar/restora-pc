@@ -30,17 +30,29 @@ function NativePrinters() {
   }, []);
   useEffect(() => {
     let left = false;
-    void invoke<NativePrinter[]>('native_printers')
-      .then((found) => { if (!left) setPrinters(found); })
-      .catch((reason) => { if (!left) setError(String(reason)); });
-    return () => { left = true; };
+    let running = false;
+    const refresh = async () => {
+      if (running || left) return;
+      running = true;
+      try {
+        const found = await invoke<NativePrinter[]>('native_printers');
+        if (!left) setPrinters(found);
+      } catch (reason) {
+        if (!left) setError(String(reason));
+      } finally { running = false; }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 5000);
+    window.addEventListener('focus', refresh);
+    return () => { left = true; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
   }, []);
   const defaultPrinter = printers.find((printer) => printer.isDefault);
   return (
+    <div className="flex flex-col gap-4">
     <SectionCard title="Windows printing" description="Built directly into Restora POS. No separate agent or local server.">
       <div className="flex flex-col gap-3 px-5 py-4 text-sm text-body sm:px-7">
         <p>Kitchen slips and receipts print directly to Windows. Connect this desktop to receive print jobs from the website and other devices.</p>
-        {connection ? <p role="status">Connected to this branch for web printing. Keep Restora PC open and configure printer destinations in the web settings.</p> :
+        {connection ? <p role="status">Connected to this branch for web printing. Keep Restora PC open and configure printer destinations below.</p> :
           mayConnect && <Button disabled={connecting || !printers.length} onClick={() => {
             setConnecting(true);
             setError(undefined);
@@ -54,6 +66,8 @@ function NativePrinters() {
         )}
       </div>
     </SectionCard>
+    {connection && mayConnect && <BrowserPrinters />}
+    </div>
   );
 }
 

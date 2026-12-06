@@ -34,7 +34,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     let logoData: number[] | undefined;
     if (kind === 'receipt' && logo?.startsWith('https://')) {
       try {
-        const response = await fetch(logo, { credentials: 'omit', cache: 'force-cache' });
+        const response = await fetch(logo, { credentials: 'omit', cache: 'force-cache', signal: AbortSignal.timeout(3000) });
         if (response.ok) {
           const data = await response.blob();
           if (data.size <= 2 * 1024 * 1024) logoData = Array.from(new Uint8Array(await data.arrayBuffer()));
@@ -48,6 +48,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     const menu = getCache.get(getCache.keyOf('/menu')) as Menu | undefined;
     const destinations: (Printer | undefined)[] = connection ? selected ?? [] : [undefined];
     let sent = false;
+    let failed = false;
     for (const printer of destinations) {
       const items = kind === 'kitchen' && printer?.categoryIds.length
         ? order.items.filter(item => printer.categoryIds.includes(menu?.items.find(dish => dish._id === item.itemId)?.categoryId ?? ''))
@@ -69,10 +70,10 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
       });
         sent = true;
       } catch {
-        return false;
+        failed = true;
       }
     }
-    return sent;
+    return sent && !failed;
   }
 
   return false; // A browser never contacts a legacy agent.

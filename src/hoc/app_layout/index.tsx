@@ -56,7 +56,7 @@ export default function AppLayout() {
   const { lg } = useBreakpoint();
   const me = useAuthStore((state) => state.me);
   // Pages start again (and load fresh data) when the restaurant or branch changes.
-  const place = `${me?.workplace?.restaurant._id}:${me?.workplace?.branch?._id}`;
+  const place = `${me?.user.id}:${me?.workplace?.restaurant._id}:${me?.workplace?.branch?._id}`;
   const TYPING = 'input, textarea, select, [contenteditable="true"]';
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
