@@ -22,3 +22,18 @@ export function setPrinterMode(name: string, mode: PrinterMode) {
   modes[name] = mode;
   localStorage.setItem(key, JSON.stringify(modes));
 }
+
+const destinationKey = (kind: 'receipt' | 'kitchen') => 'restora:windows-local-printer:' + kind;
+
+export function getLocalPrinter(kind: 'receipt' | 'kitchen'): string | undefined {
+  try {
+    return localStorage.getItem(destinationKey(kind)) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function setLocalPrinter(kind: 'receipt' | 'kitchen', name: string) {
+  if (name) localStorage.setItem(destinationKey(kind), name);
+  else localStorage.removeItem(destinationKey(kind));
+}

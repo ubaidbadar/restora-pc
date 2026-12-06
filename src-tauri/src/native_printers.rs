@@ -105,6 +105,7 @@ impl PrintState {
         if !matches!(mode, "driver" | "raw") {
             return Err("Unknown printer mode".into());
         }
+        check_printer_status(&printer)?;
         let mut header = request.header;
         header.logo_file = request
             .logo_data
@@ -329,16 +330,11 @@ fn printer_problem(status: u32) -> Option<&'static str> {
 }
 
 #[cfg(windows)]
-fn submit_raw(printer: &str, bytes: &[u8]) -> Result<(), String> {
-    use windows::Win32::Graphics::Printing::{
-        AbortPrinter, ClosePrinter, DOC_INFO_1W, EndDocPrinter, EndPagePrinter, GetPrinterW,
-        OpenPrinterW, PRINTER_HANDLE, StartDocPrinterW, StartPagePrinter, WritePrinter,
-    };
-    use windows::core::{PCWSTR, PWSTR};
-    let utf16 = |value: &str| value.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let name = utf16(printer);
+fn check_printer_status(printer: &str) -> Result<(), String> {
+    use windows::Win32::Graphics::Printing::{ClosePrinter, GetPrinterW, OpenPrinterW, PRINTER_HANDLE};
+    use windows::core::HSTRING;
     let mut handle = PRINTER_HANDLE::default();
-    unsafe { OpenPrinterW(PCWSTR(name.as_ptr()), &mut handle, None) }
+    unsafe { OpenPrinterW(&HSTRING::from(printer), &mut handle, None) }
         .map_err(|e| format!("Cannot open Windows printer: {e}"))?;
     let result = (|| {
         let mut needed = 0u32;
@@ -351,6 +347,30 @@ fn submit_raw(printer: &str, bytes: &[u8]) -> Result<(), String> {
                 return Err(problem.to_string());
             }
         }
+        Ok(())
+    })();
+    let _ = unsafe { ClosePrinter(handle) };
+    result
+}
+
+#[cfg(not(windows))]
+fn check_printer_status(_printer: &str) -> Result<(), String> {
+    Err("Windows printing requires Windows".into())
+}
+
+#[cfg(windows)]
+fn submit_raw(printer: &str, bytes: &[u8]) -> Result<(), String> {
+    use windows::Win32::Graphics::Printing::{
+        AbortPrinter, ClosePrinter, DOC_INFO_1W, EndDocPrinter, EndPagePrinter,
+        OpenPrinterW, PRINTER_HANDLE, StartDocPrinterW, StartPagePrinter, WritePrinter,
+    };
+    use windows::core::{PCWSTR, PWSTR};
+    let utf16 = |value: &str| value.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let name = utf16(printer);
+    let mut handle = PRINTER_HANDLE::default();
+    unsafe { OpenPrinterW(PCWSTR(name.as_ptr()), &mut handle, None) }
+        .map_err(|e| format!("Cannot open Windows printer: {e}"))?;
+    let result = (|| {
         let mut title = utf16("Restora POS receipt");
         let mut datatype = utf16("RAW");
         let document = DOC_INFO_1W {

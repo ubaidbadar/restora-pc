@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Button from '../../../ui/button';
 import Select from '../../../ui/select';
-import { getPrinterModes, setPrinterMode } from '../../../utils/printer_mode';
+import { getPrinterModes, setPrinterMode, getLocalPrinter, setLocalPrinter } from '../../../utils/printer_mode';
 import toast from '../../../utils/toast';
 import { connectDesktopPrinting, desktopPrintScope, loadDesktopConnection } from '../../../utils/desktop_print_connection';
 import type { DesktopConnection } from '../../../utils/desktop_print_connection';
@@ -22,6 +22,41 @@ function NativePrinters() {
   const [printers, setPrinters] = useState<NativePrinter[]>([]);
   const [error, setError] = useState<string>();
   const [modes, setModes] = useState(getPrinterModes);
+  const [localReceipt, setLocalReceipt] = useState(() => getLocalPrinter('receipt') ?? '');
+  const [localKitchen, setLocalKitchen] = useState(() => getLocalPrinter('kitchen') ?? '');
+  const [testing, setTesting] = useState<string>();
+  const workplace = useWorkplace();
+  const branchId = workplace?.branch?._id;
+  const testPrinter = async (printer: NativePrinter) => {
+    if (!branchId || testing) return;
+    setTesting(printer.name);
+    try {
+      await invoke('native_print', {
+        request: {
+          branchId,
+          orderKey: 'test-' + crypto.randomUUID(),
+          printer: printer.name,
+          printerModes: getPrinterModes(),
+          kind: 'receipt',
+          width: 48,
+          copies: 1,
+          order: {
+            dailyToken: 'TEST',
+            type: 'takeaway',
+            createdAt: new Date().toISOString(),
+            items: [{ name: 'Restora printer test', qty: 1, price: 0 }],
+            total: 0,
+          },
+          header: { restaurant: 'TEST PRINT', footer: 'No sale was created.' },
+        },
+      });
+      toast.info('Test receipt submitted. Check your printer output.');
+    } catch (reason) {
+      toast.error('Test print failed: ' + String(reason));
+    } finally {
+      setTesting(undefined);
+    }
+  };
   const [connection, setConnection] = useState<DesktopConnection>();
   const [connecting, setConnecting] = useState(false);
   const mayConnect = can(useWorkplace(), 'devices:manage');
@@ -51,6 +86,20 @@ function NativePrinters() {
     return () => { left = true; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
   }, []);
   const defaultPrinter = printers.find((printer) => printer.isDefault);
+  const localOptions = (name: string) => [
+    { value: '', label: 'Windows default printer' },
+    ...(name && !printers.some(printer => printer.name === name) ? [{ value: name, label: name + ' (not installed)' }] : []),
+    ...printers.map(printer => ({ value: printer.name, label: printer.name })),
+  ];
+  const changeLocal = (kind: 'receipt' | 'kitchen', name: string) => {
+    try {
+      setLocalPrinter(kind, name);
+      if (kind === 'receipt') setLocalReceipt(name);
+      else setLocalKitchen(name);
+    } catch {
+      toast.error('Could not save the printer settings on this PC.');
+    }
+  };
   return (
     <div className="flex flex-col gap-4">
     <SectionCard title="Windows printing" description="Built directly into Restora POS. No separate agent or local server.">
@@ -68,9 +117,16 @@ function NativePrinters() {
         {printers.length > 0 && (
           <div className="flex flex-col gap-3">
             <p className="text-muted">Select Windows driver for ordinary or virtual printers. Use RAW ESC/POS only for compatible thermal printers. Settings are saved on this PC.</p>
+            {!connection && (
+              <>
+                <Select label="Receipt printer" aria-label="Receipt printer" value={localReceipt} options={localOptions(localReceipt)} onChange={event => changeLocal('receipt', event.target.value)} />
+                <Select label="Kitchen printer" aria-label="Kitchen printer" value={localKitchen} options={localOptions(localKitchen)} onChange={event => changeLocal('kitchen', event.target.value)} />
+              </>
+            )}
             {printers.map(printer => (
+              <div key={printer.name} className="flex flex-wrap items-end gap-2">
+              <div className="flex-1 min-w-48">
               <Select
-                key={printer.name}
                 label={printer.name + (printer.isDefault ? ' (default)' : '')}
                 aria-label={'Printing method for ' + printer.name}
                 value={modes[printer.name] ?? 'driver'}
@@ -87,6 +143,9 @@ function NativePrinters() {
                   }
                 }}
               />
+              </div>
+              <Button size="sm" disabled={!!testing || !branchId} onClick={() => void testPrinter(printer)}>{testing === printer.name ? 'Submitting…' : 'Test print'}</Button>
+              </div>
             ))}
           </div>
         )}

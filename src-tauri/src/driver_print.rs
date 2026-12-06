@@ -170,13 +170,13 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
                                 let measured = unsafe { GetTextExtentPoint32W(dc, &wide, &mut size) }.as_bool();
                                 let x = if style.centered { left + (width - size.cx).max(0) / 2 } else { left };
                                 unsafe {
-                                    SetBkMode(dc, if style.inverted { OPAQUE } else { TRANSPARENT });
-                                    SetTextColor(dc, COLORREF(if style.inverted { 0xffffff } else { 0 }));
-                                    SetBkColor(dc, COLORREF(if style.inverted { 0 } else { 0xffffff }));
+                                    let _ = SetBkMode(dc, if style.inverted { OPAQUE } else { TRANSPARENT });
+                                    let _ = SetTextColor(dc, COLORREF(if style.inverted { 0xffffff } else { 0 }));
+                                    let _ = SetBkColor(dc, COLORREF(if style.inverted { 0 } else { 0xffffff }));
                                 }
                                 let drawn = measured && size.cx <= page_w - x && unsafe { TextOutW(dc, x, y, &wide) }.as_bool();
                                 unsafe {
-                                    SelectObject(dc, old);
+                                    let _ = SelectObject(dc, old);
                                     let _ = DeleteObject(object);
                                 }
                                 if !drawn {
@@ -198,14 +198,16 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
                                 pixels.extend([value, value, value, 0u8]);
                             }
                         }
-                        let mut info = BITMAPINFO::default();
-                        info.bmiHeader = BITMAPINFOHEADER {
+                        let info = BITMAPINFO {
+                            bmiHeader: BITMAPINFOHEADER {
                             biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
                             biWidth: w as i32,
                             biHeight: -(rows as i32),
                             biPlanes: 1,
                             biBitCount: 32,
-                            biCompression: BI_RGB.0,
+                                biCompression: BI_RGB.0,
+                                ..Default::default()
+                            },
                             ..Default::default()
                         };
                         let copied = unsafe {
@@ -228,7 +230,7 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
             Ok(())
         })();
         if draw.is_err() {
-            unsafe { AbortDoc(dc) };
+            let _ = unsafe { AbortDoc(dc) };
         }
         draw
     })();
