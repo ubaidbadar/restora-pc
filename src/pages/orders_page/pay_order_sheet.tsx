@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Banknote } from 'lucide-react';
 import can from '@shared/can';
 import api from '../../config/api';
@@ -17,6 +17,7 @@ import getAxiosMessage from '../../utils/get_axios_message';
 import useOutboxStore from '../../store/outbox_store';
 import syncOutbox from '../../utils/sync_outbox';
 import queueOrderChange from '../../utils/queue_order_change';
+import belongsToCurrentWorkplace from '../../utils/belongs_to_current_workplace';
 
 interface PayOrderSheetProps {
   order: Order;
@@ -37,6 +38,8 @@ function PaymentOptions({ order, onOrderUpdated, close }: PaymentOptionsProps) {
   const canComplete = can(useWorkplace(), 'orders:update') && order.status !== 'completed';
   const [markComplete, setMarkComplete] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const online = useOutboxStore((state) => state.online);
   const totalBy = (method: (typeof PAYMENT_METHODS)[number]) =>
     calcTotals(order.items, order.discount, taxByPaymentMethod[method] ?? 0, order.deliveryFee, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0).total;
 
@@ -51,10 +54,31 @@ function PaymentOptions({ order, onOrderUpdated, close }: PaymentOptionsProps) {
   };
 
   const recordPayment = async (method: (typeof PAYMENT_METHODS)[number], paymentStatus: 'paid' | 'khata' = 'paid') => {
-    if (submitting) return;
+    if (submittingRef.current || order.paymentStatus !== 'unpaid' || order.status === 'cancelled' || order.status === 'pending') return;
+    submittingRef.current = true;
     setSubmitting(true);
+    const body = { paymentMethod: method, ...(paymentStatus === 'khata' ? { paymentStatus } : {}) };
+    const url = `/orders/${order._id}/payment`;
+    const { items, savedIds, online: connected } = useOutboxStore.getState();
+    const sameOrder = (id: string) => id === order._id || savedIds[id] === order._id || savedIds[order._id] === id;
+    const scoped = items.filter(belongsToCurrentWorkplace);
+    if (scoped.some((item) => item.url.endsWith('/payment') && sameOrder(item.url.split('/')[2] ?? ''))) {
+      toast.info('Payment is already waiting to sync. Do not collect it again.');
+      close();
+      return;
+    }
+    if (!connected || order.pendingSync || scoped.some((item) => sameOrder(item.id) || sameOrder(item.url.split('/')[2] ?? ''))) {
+      const taxRate = taxByPaymentMethod[method] ?? 0;
+      const totals = calcTotals(order.items, order.discount, taxRate, order.deliveryFee, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
+      queueOrderChange({ order, method: 'post', url, body, preview: { ...totals, taxRate, paymentMethod: method, paymentStatus } });
+      if (markComplete && canComplete) queueCompletion(false);
+      close();
+      toast.warning(`Payment for order #${order.dailyToken} saved on this device. It is awaiting server confirmation.`);
+      if (connected) void syncOutbox();
+      return;
+    }
     try {
-      const { data: paid } = await api.post(`/orders/${order._id}/payment`, { paymentMethod: method, ...(paymentStatus === 'khata' ? { paymentStatus } : {}) });
+      const { data: paid } = await api.post(url, body);
       let updated = paid;
       let completionWarning: string | undefined;
 
@@ -98,6 +122,7 @@ function PaymentOptions({ order, onOrderUpdated, close }: PaymentOptionsProps) {
         toast.success(`Order #${order.dailyToken} paid by ${PAYMENT_LABELS[method]}`);
       }
     } catch (err) {
+      submittingRef.current = false;
       setSubmitting(false);
       toast.error(getAxiosMessage(err));
     }
@@ -106,6 +131,7 @@ function PaymentOptions({ order, onOrderUpdated, close }: PaymentOptionsProps) {
   return (
     <div className="flex flex-col gap-2">
       <p className="mb-2 text-sm text-muted">How did the customer pay? Tax depends on it, so each way shows its own total.</p>
+      {(!online || order.pendingSync) && <p role="status" className="text-sm text-muted">Record money already received. This payment will sync when the connection returns; do not charge the customer again.</p>}
       {canComplete && (
         <div className="mb-2 border-b border-border pb-3">
           <Checkbox

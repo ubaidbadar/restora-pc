@@ -17,6 +17,7 @@ import type OutboxState from './types/outbox_state';
 import offlineDb from './utils/offline_db';
 import syncOutbox from './utils/sync_outbox';
 import applyAppearance from './utils/apply_appearance';
+import isRecoverableSessionError from './utils/is_recoverable_session_error';
 
 // The PC Agent opens the installed PWA through the web+restora protocol.
 const routeFromAgentLaunch = (request: string | null): string | undefined => {
@@ -99,7 +100,9 @@ Promise.all([getCache.load(), offlineDb.get<Pick<OutboxState, 'items' | 'savedId
   .catch(async (err) => {
     // A 401 was already handled by the api interceptor (signed out, or a locked terminal).
     if (useAuthStore.getState().me !== undefined) return;
-    const saved = err.response ? undefined : await offlineDb.get<Me>('me');
+    const recoverable = isRecoverableSessionError(err);
+    const saved = recoverable ? await offlineDb.get<Me>('me') : undefined;
+    if (recoverable) useOutboxStore.getState().setOnline(false);
     useAuthStore.getState().setMe(saved ?? null);
   })
   .finally(() => void syncOutbox());

@@ -277,6 +277,25 @@ describe('Orders board', () => {
     expect(api.post).toHaveBeenCalledOnce();
   });
 
+  it('keeps Pay available on an unsynced offline order and queues payment before completion', async () => {
+    setWide(false);
+    useOutboxStore.setState({ online: false, items: [], savedIds: {} });
+    const pending = { ...ORDERS[0]!, pendingSync: true };
+    render(<MemoryRouter><BoardColumns orders={[pending]} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment for order 1' }));
+    fireEvent.click(screen.getByLabelText('Mark order as complete'));
+    fireEvent.click(screen.getByRole('button', { name: /^Cash/ }));
+    await waitFor(() => expect(useOutboxStore.getState().items).toHaveLength(2));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.request).not.toHaveBeenCalled();
+    expect(useOutboxStore.getState().items[0]).toMatchObject({
+      url: '/orders/a/payment', method: 'post', body: { paymentMethod: 'cash' },
+      preview: { paymentStatus: 'paid', paymentMethod: 'cash' },
+    });
+    expect(useOutboxStore.getState().items[1]).toMatchObject({ url: '/orders/a', method: 'patch', body: { status: 'completed' } });
+    expect(useOutboxStore.getState().items[0]?.id).not.toBe(useOutboxStore.getState().items[1]?.id);
+  });
+
   it('does not show pay button for completed orders that are already paid', () => {
     setWide(false);
     const order4 = ORDERS[4]!;

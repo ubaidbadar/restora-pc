@@ -43,6 +43,20 @@ describe('syncOutbox', () => {
     expect(useOutboxStore.getState().savedIds).toEqual({ A1: 'srv1' });
   });
 
+  it('replays payment of an offline order against the server id before completion', async () => {
+    useOutboxStore.setState({ items: [
+      item('A1', '/orders', { clientId: 'A1' }),
+      { ...item('A1-pay', '/orders/A1/payment', { paymentMethod: 'cash' }), method: 'post' as const },
+      item('A1-complete', '/orders/A1', { status: 'completed' }),
+    ] });
+    request.mockResolvedValueOnce({ data: { _id: 'srv1', dailyToken: 14 } })
+      .mockResolvedValueOnce({ data: { _id: 'srv1', paymentStatus: 'paid' } })
+      .mockResolvedValueOnce({ data: { _id: 'srv1', status: 'completed', paymentStatus: 'paid' } });
+    await syncOutbox();
+    expect(request.mock.calls.map(([config]) => config.url)).toEqual(['/orders', '/orders/srv1/payment', '/orders/srv1']);
+    expect(useOutboxStore.getState().items).toEqual([]);
+  });
+
   it('stops at the first change that cannot reach the server, keeping it and those after it', async () => {
     useOutboxStore.setState({ items: [item('A1', '/orders'), item('A2', '/orders')] });
     request.mockRejectedValueOnce(offline());

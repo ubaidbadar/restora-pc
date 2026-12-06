@@ -39,7 +39,7 @@ export default function LoginPage() {
           busyLabel="Signing in…"
           onSubmit={({ data, onSuccess, onError }) =>
             authApi
-              .post('/sign-in/email', data)
+              .post('/sign-in/email', { ...data, rememberMe: true })
               .then((res) => {
                 // The answer carries /me (who they are, where they work): no second request.
                 useAuthStore.getState().setMe(res.data.me);
