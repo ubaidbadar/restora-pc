@@ -57,7 +57,7 @@ function PaymentOptions({ order, onOrderUpdated, close }: PaymentOptionsProps) {
     if (submittingRef.current || order.paymentStatus !== 'unpaid' || order.status === 'cancelled' || order.status === 'pending') return;
     submittingRef.current = true;
     setSubmitting(true);
-    const body = { paymentMethod: method, ...(paymentStatus === 'khata' ? { paymentStatus } : {}) };
+    const body = { paymentRequestId: crypto.randomUUID(), paymentMethod: method, ...(paymentStatus === 'khata' ? { paymentStatus } : {}) };
     const url = `/orders/${order._id}/payment`;
     const { items, savedIds, online: connected } = useOutboxStore.getState();
     const sameOrder = (id: string) => id === order._id || savedIds[id] === order._id || savedIds[order._id] === id;
@@ -67,14 +67,17 @@ function PaymentOptions({ order, onOrderUpdated, close }: PaymentOptionsProps) {
       close();
       return;
     }
-    if (!connected || order.pendingSync || scoped.some((item) => sameOrder(item.id) || sameOrder(item.url.split('/')[2] ?? ''))) {
+    const queuePayment = (retryNow: boolean) => {
       const taxRate = taxByPaymentMethod[method] ?? 0;
       const totals = calcTotals(order.items, order.discount, taxRate, order.deliveryFee, order.type === 'dine_in' ? order.serviceChargeType : undefined, order.serviceChargeValue ?? 0);
       queueOrderChange({ order, method: 'post', url, body, preview: { ...totals, taxRate, paymentMethod: method, paymentStatus } });
       if (markComplete && canComplete) queueCompletion(false);
       close();
       toast.warning(`Payment for order #${order.dailyToken} saved on this device. It is awaiting server confirmation.`);
-      if (connected) void syncOutbox();
+      if (retryNow) void syncOutbox();
+    };
+    if (!connected || order.pendingSync || scoped.some((item) => sameOrder(item.id) || sameOrder(item.url.split('/')[2] ?? ''))) {
+      queuePayment(connected);
       return;
     }
     try {
@@ -122,6 +125,15 @@ function PaymentOptions({ order, onOrderUpdated, close }: PaymentOptionsProps) {
         toast.success(`Order #${order.dailyToken} paid by ${PAYMENT_LABELS[method]}`);
       }
     } catch (err) {
+      const failure = err as { isAxiosError?: boolean; code?: string; response?: { status?: number } };
+      const status = failure?.response?.status;
+      // A real HTTP transport failure may have occurred after the server committed.
+      // Replay the original key, never create a second payment on reconnect.
+      if (failure?.isAxiosError && (!status || status === 408 || status === 425 || status === 429 || status >= 500)) {
+        useOutboxStore.getState().setOnline(false);
+        queuePayment(false);
+        return;
+      }
       submittingRef.current = false;
       setSubmitting(false);
       toast.error(getAxiosMessage(err));

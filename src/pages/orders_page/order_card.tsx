@@ -42,7 +42,7 @@ export default function OrderCard({ order, onOrderUpdated }: OrderCardProps) {
           {isActive ? <ElapsedChip since={order.createdAt} /> : <span className="text-xs tabular-nums text-muted">{formatTime(order.createdAt)}</span>}
           {cancelled && <Badge variant="error">Cancelled</Badge>}
           {/* A cancelled order is not owed; only say it if money had changed hands. */}
-          {!(cancelled && order.paymentStatus === 'unpaid') && <Badge variant={paymentVariant}>{paymentLabel}</Badge>}
+          {!(cancelled && order.paymentStatus === 'unpaid') && <Badge variant={order.paymentPendingSync ? 'warning' : paymentVariant}>{order.paymentPendingSync ? 'Payment awaiting sync' : paymentLabel}</Badge>}
           {isNew && <Badge variant="primary">Just in</Badge>}
           {order.pendingSync && <Badge variant="neutral">Waiting to sync</Badge>}
           {order.status === 'pending' && <Badge variant="warning">{order.whatsappPhone ? 'From WhatsApp' : 'From table QR'}</Badge>}

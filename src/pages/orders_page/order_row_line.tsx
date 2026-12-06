@@ -53,7 +53,7 @@ export default function OrderRowLine({ order, showDay = false, onClick, actions 
           <span className="flex gap-1">
             {isNew && <Badge variant="primary">Just in</Badge>}
             <Badge variant={statusBadges[order.status as keyof typeof statusBadges] ?? 'neutral'}>{STATUS_LABELS[order.status]}</Badge>
-            {!(order.status === 'cancelled' && order.paymentStatus === 'unpaid') && <Badge variant={paymentVariant}>{paymentLabel}</Badge>}
+            {!(order.status === 'cancelled' && order.paymentStatus === 'unpaid') && <Badge variant={order.paymentPendingSync ? 'warning' : paymentVariant}>{order.paymentPendingSync ? 'Payment awaiting sync' : paymentLabel}</Badge>}
           </span>
         </span>
       </button>

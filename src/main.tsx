@@ -119,12 +119,26 @@ useAuthStore.subscribe(() => {
 });
 
 // Back online: send what waited. While anything waits, try every 30 seconds too (the online event is not always fired).
-window.addEventListener('online', () => {
-  useOutboxStore.getState().setOnline(true);
-  void syncOutbox();
-});
+let checkingConnection = false;
+const recoverConnection = async () => {
+  if (checkingConnection || !navigator.onLine || !useAuthStore.getState().me) return;
+  checkingConnection = true;
+  try {
+    if (!useOutboxStore.getState().online) {
+      const before = useAuthStore.getState().me;
+      const { data } = await api.get<Me>('/me', { timeout: 10_000 });
+      if (useAuthStore.getState().me !== before) return;
+      useAuthStore.getState().setMe(data);
+      useOutboxStore.getState().setOnline(true);
+    }
+    await syncOutbox();
+  } catch {
+    // A temporary backend outage may not trigger an operating-system online event.
+  } finally { checkingConnection = false; }
+};
+window.addEventListener('online', () => void recoverConnection());
 window.addEventListener('offline', () => useOutboxStore.getState().setOnline(false));
-window.setInterval(() => useOutboxStore.getState().items.length && void syncOutbox(), 30_000);
+window.setInterval(() => void recoverConnection(), 30_000);
 
 
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
