@@ -28,7 +28,7 @@ export default async function printSlip(order: Order, kind: 'kitchen' | 'receipt
     }
     return;
   }
-  if ((await viaBackend(order, kind)) || (await printOnThisPc(order, kind))) {
+  if (await viaBackend(order, kind)) {
     toast.success(kind === 'kitchen' ? 'Kitchen slip sent to the printer' : 'Receipt sent to the printer');
     return;
   }

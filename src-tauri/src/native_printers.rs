@@ -1,4 +1,4 @@
-//! First-party Windows printing. No localhost listener, agent process, or pairing protocol.
+//! First-party Windows printing. No localhost listener or separate agent process.
 use crate::slips;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -23,6 +23,8 @@ pub struct PrinterInfo {
 pub struct PrintRequest {
     branch_id: String,
     order_key: String,
+    #[serde(default)]
+    printer: Option<String>,
     kind: String,
     order: slips::Order,
     #[serde(default)]
@@ -81,11 +83,14 @@ impl PrintState {
         if !(1..=5).contains(&copies) {
             return Err("The maximum is five copies".into());
         }
-        let printer =
-            default_printer().ok_or("Set a Windows default thermal printer before printing")?;
+        let printer = match request.printer {
+            Some(name) if !name.trim().is_empty() && name.len() <= 800 => name,
+            Some(_) => return Err("Invalid Windows printer name".into()),
+            None => default_printer().ok_or("Set a Windows default thermal printer before printing")?,
+        };
         let installed = enumerate_printers()?;
         if !installed.iter().any(|name| name == &printer) {
-            return Err("The Windows default printer is not currently installed".into());
+            return Err("The selected Windows printer is not currently installed".into());
         }
 
         let mut header = request.header;

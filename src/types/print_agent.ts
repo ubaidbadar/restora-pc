@@ -6,6 +6,7 @@ export default interface PrintAgent {
   name: string;
   branchId: string;
   version?: string;
+  client?: 'desktop' | 'legacy';
   /** Set once the agent has connected; the agent counts as online while this is recent. */
   lastSeenAt?: string;
   /** Present until the agent pairs: type this code into the agent. */

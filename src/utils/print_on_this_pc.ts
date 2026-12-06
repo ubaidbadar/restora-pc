@@ -3,7 +3,7 @@ import useAuthStore from '../store/auth_store';
 import type Menu from '../types/menu';
 import type Order from '../types/order';
 import type Printer from '../types/printer';
-import agentFetch from './agent_fetch';
+import { desktopConnection } from './desktop_print_connection';
 import { invoke } from '@tauri-apps/api/core';
 
 /**
@@ -43,64 +43,37 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
         // A missing image never blocks an offline receipt.
       }
     }
-    try {
-      await invoke('native_print', {
+    const connection = desktopConnection();
+    const selected = connection?.printers.filter(p => p.present && p.prints.includes(kind));
+    const menu = getCache.get(getCache.keyOf('/menu')) as Menu | undefined;
+    const destinations: (Printer | undefined)[] = connection ? selected ?? [] : [undefined];
+    let sent = false;
+    for (const printer of destinations) {
+      const items = kind === 'kitchen' && printer?.categoryIds.length
+        ? order.items.filter(item => printer.categoryIds.includes(menu?.items.find(dish => dish._id === item.itemId)?.categoryId ?? ''))
+        : order.items;
+      if (!items.length) continue;
+      try {
+        await invoke('native_print', {
         request: {
           branchId,
           orderKey: key ?? `${order._id}~manual-${crypto.randomUUID()}`,
           kind,
-          order,
+          order: { ...order, items },
+          printer: printer?.systemName,
           header,
           logoData,
-          width: 48,
-          copies: 1,
+          width: printer?.width ?? 48,
+          copies: printer?.copies ?? 1,
         },
       });
-      return true;
-    } catch {
-      return false;
+        sent = true;
+      } catch {
+        return false;
+      }
     }
+    return sent;
   }
 
-  try {
-    const config: { printers: Printer[]; branchId?: string } = await (await agentFetch('/config')).json();
-    const workplace = useAuthStore.getState().me?.workplace;
-    const branchId = workplace?.branch?._id;
-    if (!branchId || (config.branchId && config.branchId !== branchId)) return false;
-    const printers = config.printers.filter((printer) => printer.present && printer.prints.includes(kind));
-    if (!printers.length) return false;
-
-    const menu = getCache.get(getCache.keyOf('/menu')) as Menu | undefined;
-    const branch = workplace?.branch;
-    const receipt = workplace?.settings.receipt;
-    const header = {
-      restaurant: workplace?.restaurant.name ?? '',
-      // The agent downloads it once and keeps it, so receipts printed offline have it too.
-      logo: workplace?.restaurant.logo?.startsWith('https://') ? workplace.restaurant.logo : undefined,
-      branch: branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined,
-      phone: branch?.phone,
-      ntn: receipt?.ntn,
-      strn: receipt?.strn,
-      footer: receipt?.footer,
-    };
-
-    let sent = 0;
-    for (const printer of printers) {
-      // A kitchen printer with categories gets only their dishes.
-      const categoryOf = (itemId: string) => menu?.items.find((item) => item._id === itemId)?.categoryId;
-      const items = kind === 'kitchen' && printer.categoryIds.length ? order.items.filter((item) => printer.categoryIds.includes(categoryOf(item.itemId) ?? '')) : order.items;
-      if (!items.length) continue;
-      const body = { branchId, printer: printer.systemName, kind, width: printer.width, copies: printer.copies, order: { ...order, items }, header };
-      const send = (orderKey: string) => agentFetch('/print', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, orderKey }) }, 60_000);
-      let res = await send(key ?? order._id);
-      // Asked for again by a person: a reprint, with a key of its own.
-      if (!key && res.ok && (await res.json()).duplicate) res = await send(`${order._id}~${Date.now().toString(36)}`);
-      if (!res.ok) return false;
-      sent++;
-    }
-    return sent > 0;
-  } catch {
-    // No agent here, or it is not running.
-    return false;
-  }
+  return false; // A browser never contacts a legacy agent.
 }
