@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getPrinterModes, setPrinterMode, getLocalPrinter, setLocalPrinter } from './printer_mode';
+import { getPrinterModes, setPrinterMode, getLocalPrinter, setLocalPrinter, getLocalPrintOptions, setLocalPrintOptions } from './printer_mode';
 
 beforeEach(() => localStorage.clear());
 
@@ -22,6 +22,15 @@ describe('Windows printer modes', () => {
     expect(getLocalPrinter('kitchen')).toBe('Thermal');
     setLocalPrinter('receipt', '');
     expect(getLocalPrinter('receipt')).toBeUndefined();
+  });
+
+  it('persists independent paper width and copy preferences, validates corrupt data', () => {
+    expect(getLocalPrintOptions('receipt')).toEqual({ width: 48, copies: 1 });
+    setLocalPrintOptions('receipt', { width: 32, copies: 3 });
+    expect(getLocalPrintOptions('receipt')).toEqual({ width: 32, copies: 3 });
+    expect(getLocalPrintOptions('kitchen')).toEqual({ width: 48, copies: 1 });
+    localStorage.setItem('restora:windows-local-options:receipt', '{"width":99,"copies":50}');
+    expect(getLocalPrintOptions('receipt')).toEqual({ width: 48, copies: 1 });
   });
 
   it('ignores corrupt settings and unsupported modes', () => {

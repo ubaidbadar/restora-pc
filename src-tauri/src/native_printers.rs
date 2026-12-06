@@ -89,7 +89,7 @@ impl PrintState {
             Some(name) if !name.trim().is_empty() && name.len() <= 800 => name,
             Some(_) => return Err("Invalid Windows printer name".into()),
             None => {
-                default_printer().ok_or("Set a Windows default thermal printer before printing")?
+                default_printer().ok_or("Select a printer in Restora or set a Windows default printer")?
             }
         };
         let installed = enumerate_printers()?;
@@ -105,7 +105,6 @@ impl PrintState {
         if !matches!(mode, "driver" | "raw") {
             return Err("Unknown printer mode".into());
         }
-        check_printer_status(&printer)?;
         let mut header = request.header;
         header.logo_file = request
             .logo_data
@@ -140,6 +139,7 @@ impl PrintState {
                 continue;
             }
 
+            check_printer_status(&printer)?;
             if mode == "raw" {
                 submit_raw(&printer, &bytes)?;
             } else {
@@ -273,37 +273,47 @@ fn enumerate_printers() -> Result<Vec<String>, String> {
         EnumPrintersW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL, PRINTER_INFO_4W,
     };
     use windows::core::PWSTR;
-    let mut needed = 0u32;
-    let mut count = 0u32;
+    use windows::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
     let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
-    let _ = unsafe { EnumPrintersW(flags, PWSTR::null(), 4, None, &mut needed, &mut count) };
-    if needed == 0 {
-        return Ok(Vec::new());
+    // The installed printer list can change between sizing and reading.
+    for _ in 0..3 {
+        let mut needed = 0u32;
+        let mut count = 0u32;
+        match unsafe { EnumPrintersW(flags, PWSTR::null(), 4, None, &mut needed, &mut count) } {
+            Ok(()) if needed == 0 => return Ok(Vec::new()),
+            Ok(()) => {}
+            Err(error) if error.code() == windows::core::HRESULT::from_win32(ERROR_INSUFFICIENT_BUFFER.0) => {}
+            Err(error) => return Err(format!("Windows printer discovery failed: {error}")),
+        }
+        if needed == 0 || needed > 16 * 1024 * 1024 {
+            return Err("Invalid Windows printer inventory size".into());
+        }
+        let mut storage = vec![0u64; (needed as usize).div_ceil(8)];
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut(storage.as_mut_ptr().cast::<u8>(), storage.len() * 8)
+        };
+        match unsafe { EnumPrintersW(flags, PWSTR::null(), 4, Some(bytes), &mut needed, &mut count) } {
+            Ok(()) => {}
+            Err(error) if error.code() == windows::core::HRESULT::from_win32(ERROR_INSUFFICIENT_BUFFER.0) => continue,
+            Err(error) => return Err(format!("Windows printer discovery failed: {error}")),
+        }
+        if count as usize > storage.len() * 8 / std::mem::size_of::<PRINTER_INFO_4W>() {
+            return Err("Invalid Windows printer inventory".into());
+        }
+        let records = unsafe {
+            std::slice::from_raw_parts(storage.as_ptr().cast::<PRINTER_INFO_4W>(), count as usize)
+        };
+        let mut names: Vec<String> = records
+            .iter()
+            .filter(|row| !row.pPrinterName.is_null())
+            .filter_map(|row| unsafe { row.pPrinterName.to_string().ok() })
+            .filter(|name| !name.is_empty())
+            .collect();
+        names.sort_by_cached_key(|name| name.to_lowercase());
+        names.dedup();
+        return Ok(names);
     }
-    // u64-backed storage ensures pointer alignment for PRINTER_INFO_4W.
-    let mut storage = vec![0u64; (needed as usize).div_ceil(8)];
-    let bytes = unsafe {
-        std::slice::from_raw_parts_mut(storage.as_mut_ptr().cast::<u8>(), storage.len() * 8)
-    };
-    unsafe {
-        EnumPrintersW(
-            flags,
-            PWSTR::null(),
-            4,
-            Some(bytes),
-            &mut needed,
-            &mut count,
-        )
-    }
-    .map_err(|error| format!("Windows printer discovery failed: {error}"))?;
-    let records = unsafe {
-        std::slice::from_raw_parts(storage.as_ptr().cast::<PRINTER_INFO_4W>(), count as usize)
-    };
-    Ok(records
-        .iter()
-        .filter_map(|row| unsafe { row.pPrinterName.to_string().ok() })
-        .filter(|name| !name.is_empty())
-        .collect())
+    Err("Windows printer list changed during discovery. Refresh the list.".into())
 }
 
 #[cfg(not(windows))]

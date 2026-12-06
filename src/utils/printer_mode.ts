@@ -37,3 +37,27 @@ export function setLocalPrinter(kind: 'receipt' | 'kitchen', name: string) {
   if (name) localStorage.setItem(destinationKey(kind), name);
   else localStorage.removeItem(destinationKey(kind));
 }
+
+export interface LocalPrintOptions {
+  width: 32 | 48;
+  copies: number;
+}
+
+const optionsKey = (kind: 'receipt' | 'kitchen') => 'restora:windows-local-options:' + kind;
+
+export function getLocalPrintOptions(kind: 'receipt' | 'kitchen'): LocalPrintOptions {
+  try {
+    const options = JSON.parse(localStorage.getItem(optionsKey(kind)) ?? '{}') as Partial<LocalPrintOptions> | null;
+    const copies = options?.copies;
+    return {
+      width: options?.width === 32 ? 32 : 48,
+      copies: typeof copies === 'number' && Number.isInteger(copies) && copies >= 1 && copies <= 5 ? copies : 1,
+    };
+  } catch {
+    return { width: 48, copies: 1 };
+  }
+}
+
+export function setLocalPrintOptions(kind: 'receipt' | 'kitchen', options: LocalPrintOptions) {
+  localStorage.setItem(optionsKey(kind), JSON.stringify(options));
+}

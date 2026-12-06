@@ -3,9 +3,9 @@ import useAuthStore from '../store/auth_store';
 import type Menu from '../types/menu';
 import type Order from '../types/order';
 import type Printer from '../types/printer';
-import { desktopConnection } from './desktop_print_connection';
+import { desktopPrintScope, loadDesktopConnection } from './desktop_print_connection';
 import { invoke } from '@tauri-apps/api/core';
-import { getPrinterModes, getLocalPrinter } from './printer_mode';
+import { getPrinterModes, getLocalPrinter, getLocalPrintOptions } from './printer_mode';
 
 /**
  * Prints an order's slip on this PC's printers through the print agent, which works without internet: the printers come
@@ -18,6 +18,7 @@ import { getPrinterModes, getLocalPrinter } from './printer_mode';
  */
 export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'receipt', key?: string): Promise<boolean> {
   if ((window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true) {
+    const scope = desktopPrintScope();
     const workplace = useAuthStore.getState().me?.workplace;
     const branchId = workplace?.branch?._id;
     if (!branchId || (order.branchId && order.branchId !== branchId)) return false;
@@ -44,30 +45,34 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
         // A missing image never blocks an offline receipt.
       }
     }
-    const connection = desktopConnection();
+    const connection = await loadDesktopConnection(scope);
+    if (desktopPrintScope() !== scope) return false;
     const selected = connection?.printers.filter(p => p.present && p.prints.includes(kind));
     const menu = getCache.get(getCache.keyOf('/menu')) as Menu | undefined;
     const destinations: (Printer | undefined)[] = connection ? selected ?? [] : [undefined];
+    const localOptions = getLocalPrintOptions(kind);
+    const orderKey = key ?? `${order._id}~manual-${crypto.randomUUID()}`;
     let sent = false;
     let failed = false;
     for (const printer of destinations) {
       const items = kind === 'kitchen' && printer?.categoryIds.length
         ? order.items.filter(item => printer.categoryIds.includes(menu?.items.find(dish => dish._id === item.itemId)?.categoryId ?? ''))
         : order.items;
+      if (desktopPrintScope() !== scope) return false;
       if (!items.length) continue;
       try {
         await invoke('native_print', {
         request: {
           branchId,
-          orderKey: key ?? `${order._id}~manual-${crypto.randomUUID()}`,
+          orderKey,
           kind,
           order: { ...order, items },
           printer: printer?.systemName ?? getLocalPrinter(kind),
           printerModes: getPrinterModes(),
           header,
           logoData,
-          width: printer?.width ?? 48,
-          copies: printer?.copies ?? 1,
+          width: printer?.width ?? localOptions.width,
+          copies: printer?.copies ?? localOptions.copies,
         },
       });
         sent = true;

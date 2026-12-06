@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Button from '../../../ui/button';
 import Select from '../../../ui/select';
-import { getPrinterModes, setPrinterMode, getLocalPrinter, setLocalPrinter } from '../../../utils/printer_mode';
+import { getPrinterModes, setPrinterMode, getLocalPrinter, setLocalPrinter, getLocalPrintOptions, setLocalPrintOptions } from '../../../utils/printer_mode';
 import toast from '../../../utils/toast';
 import { connectDesktopPrinting, desktopPrintScope, loadDesktopConnection } from '../../../utils/desktop_print_connection';
 import type { DesktopConnection } from '../../../utils/desktop_print_connection';
@@ -21,10 +21,17 @@ interface NativePrinter {
 function NativePrinters() {
   const [printers, setPrinters] = useState<NativePrinter[]>([]);
   const [error, setError] = useState<string>();
+  const [inventoryError, setInventoryError] = useState<string>();
+  const [loaded, setLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const mounted = useRef(false);
+  const inFlight = useRef(false);
   const [modes, setModes] = useState(getPrinterModes);
   const [localReceipt, setLocalReceipt] = useState(() => getLocalPrinter('receipt') ?? '');
   const [localKitchen, setLocalKitchen] = useState(() => getLocalPrinter('kitchen') ?? '');
   const [testing, setTesting] = useState<string>();
+  const [receiptOptions, setReceiptOptions] = useState(() => getLocalPrintOptions('receipt'));
+  const [kitchenOptions, setKitchenOptions] = useState(() => getLocalPrintOptions('kitchen'));
   const workplace = useWorkplace();
   const branchId = workplace?.branch?._id;
   const testPrinter = async (printer: NativePrinter) => {
@@ -38,7 +45,7 @@ function NativePrinters() {
           printer: printer.name,
           printerModes: getPrinterModes(),
           kind: 'receipt',
-          width: 48,
+          width: connection?.printers.find(p => p.systemName === printer.name)?.width ?? (printer.name === localKitchen && printer.name !== localReceipt ? kitchenOptions.width : receiptOptions.width),
           copies: 1,
           order: {
             dailyToken: 'TEST',
@@ -59,32 +66,42 @@ function NativePrinters() {
   };
   const [connection, setConnection] = useState<DesktopConnection>();
   const [connecting, setConnecting] = useState(false);
-  const mayConnect = can(useWorkplace(), 'devices:manage');
+  const mayConnect = can(workplace, 'devices:manage');
+  const scope = desktopPrintScope();
   useEffect(() => {
     let active = true;
-    const refresh = () => void loadDesktopConnection(desktopPrintScope()).then(value => { if (active) setConnection(value); });
+    setConnection(undefined);
+    const refresh = () => void loadDesktopConnection(scope).then(value => { if (active) setConnection(value); }).catch(() => { if (active) setError('Could not load saved desktop connection.'); });
     refresh();
     const timer = window.setInterval(refresh, 5000);
     return () => { active = false; window.clearInterval(timer); };
+  }, [scope]);
+  const refresh = useCallback(async () => {
+    if (inFlight.current || !mounted.current) return;
+    inFlight.current = true;
+    setRefreshing(true);
+    try {
+      const found = await invoke<NativePrinter[]>('native_printers');
+      if (mounted.current) {
+        setPrinters(found);
+        setInventoryError(undefined);
+        setLoaded(true);
+      }
+    } catch (reason) {
+      if (mounted.current) setInventoryError(String(reason));
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setRefreshing(false);
+    }
   }, []);
   useEffect(() => {
-    let left = false;
-    let running = false;
-    const refresh = async () => {
-      if (running || left) return;
-      running = true;
-      try {
-        const found = await invoke<NativePrinter[]>('native_printers');
-        if (!left) setPrinters(found);
-      } catch (reason) {
-        if (!left) setError(String(reason));
-      } finally { running = false; }
-    };
+    mounted.current = true;
     void refresh();
-    const timer = window.setInterval(refresh, 5000);
-    window.addEventListener('focus', refresh);
-    return () => { left = true; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
-  }, []);
+    const timer = window.setInterval(() => { void refresh(); }, 5000);
+    const focus = () => { void refresh(); };
+    window.addEventListener('focus', focus);
+    return () => { mounted.current = false; window.clearInterval(timer); window.removeEventListener('focus', focus); };
+  }, [refresh]);
   const defaultPrinter = printers.find((printer) => printer.isDefault);
   const localOptions = (name: string) => [
     { value: '', label: 'Windows default printer' },
@@ -100,6 +117,24 @@ function NativePrinters() {
       toast.error('Could not save the printer settings on this PC.');
     }
   };
+  const renderOptions = (kind: 'receipt' | 'kitchen') => {
+    const options = kind === 'receipt' ? receiptOptions : kitchenOptions;
+    const update = (next: typeof options) => {
+      try {
+        setLocalPrintOptions(kind, next);
+        if (kind === 'receipt') setReceiptOptions(next);
+        else setKitchenOptions(next);
+      } catch {
+        toast.error('Could not save the printer settings on this PC.');
+      }
+    };
+    return (
+      <div className="grid grid-cols-2 gap-3">
+        <Select label="Paper width" aria-label={kind + ' paper width'} value={String(options.width)} options={[{ value: '32', label: '58 mm' }, { value: '48', label: '80 mm' }]} onChange={event => update({ ...options, width: event.target.value === '32' ? 32 : 48 })} />
+        <Select label="Copies" aria-label={kind + ' copies'} value={String(options.copies)} options={[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: String(n) }))} onChange={event => update({ ...options, copies: Number(event.target.value) })} />
+      </div>
+    );
+  };
   return (
     <div className="flex flex-col gap-4">
     <SectionCard title="Windows printing" description="Built directly into Restora POS. No separate agent or local server.">
@@ -111,16 +146,23 @@ function NativePrinters() {
             setError(undefined);
             void connectDesktopPrinting('Restora PC').then(setConnection, reason => setError(String(reason))).finally(() => setConnecting(false));
           }}>{connecting ? 'Connecting…' : 'Connect desktop printing'}</Button>}
-        {error ? <p role="alert" className="text-danger-700">{error}</p> :
-          defaultPrinter ? <p role="status">Default printer: <strong>{defaultPrinter.name}</strong></p> :
-            <p role="status">No Windows default printer detected. Install your printer and set it as default in Windows Settings.</p>}
-        {printers.length > 0 && (
+        {error && <p role="alert" className="text-danger-700">{error}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status">{!loaded ? 'Detecting Windows printers…' : `${printers.length} installed printer${printers.length === 1 ? '' : 's'}`}</p>
+          <Button size="sm" disabled={refreshing} onClick={() => void refresh()}>Refresh printers</Button>
+        </div>
+        {inventoryError && <p role="alert" className="text-danger-700">Could not refresh printers. {loaded ? 'Showing the last known list. ' : ''}{inventoryError}</p>}
+        {loaded && (defaultPrinter ? <p>Windows default: <strong>{defaultPrinter.name}</strong></p> : <p>No Windows default printer. Choose a printer below.</p>)}
+        {loaded && !printers.length && <p>Install a printer in Windows Settings, then refresh this list.</p>}
+        {(printers.length > 0 || localReceipt || localKitchen) && (
           <div className="flex flex-col gap-3">
-            <p className="text-muted">Select Windows driver for ordinary or virtual printers. Use RAW ESC/POS only for compatible thermal printers. Settings are saved on this PC.</p>
+            <p className="text-muted">Select Windows driver for ordinary or virtual printers. Use RAW ESC/POS only for compatible thermal printers. Settings are saved on this PC. Installed does not mean connected or ready; use Test print to check output.</p>
             {!connection && (
               <>
                 <Select label="Receipt printer" aria-label="Receipt printer" value={localReceipt} options={localOptions(localReceipt)} onChange={event => changeLocal('receipt', event.target.value)} />
+                {renderOptions('receipt')}
                 <Select label="Kitchen printer" aria-label="Kitchen printer" value={localKitchen} options={localOptions(localKitchen)} onChange={event => changeLocal('kitchen', event.target.value)} />
+                {renderOptions('kitchen')}
               </>
             )}
             {printers.map(printer => (
