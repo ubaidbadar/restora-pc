@@ -45,7 +45,8 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
         // A missing image never blocks an offline receipt.
       }
     }
-    const connection = await loadDesktopConnection(scope);
+    const connection = await loadDesktopConnection(scope).catch(() => null);
+    if (connection === null) return false;
     if (desktopPrintScope() !== scope) return false;
     const selected = connection?.printers.filter(p => p.present && p.prints.includes(kind));
     const menu = getCache.get(getCache.keyOf('/menu')) as Menu | undefined;

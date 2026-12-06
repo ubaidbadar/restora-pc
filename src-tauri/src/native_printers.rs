@@ -92,11 +92,6 @@ impl PrintState {
                 default_printer().ok_or("Select a printer in Restora or set a Windows default printer")?
             }
         };
-        let installed = enumerate_printers()?;
-        if !installed.iter().any(|name| name == &printer) {
-            return Err("The selected Windows printer is not currently installed".into());
-        }
-
         let mode = request
             .printer_modes
             .get(&printer)
@@ -139,6 +134,9 @@ impl PrintState {
                 continue;
             }
 
+            if !enumerate_printers()?.iter().any(|name| name == &printer) {
+                return Err("The selected Windows printer is not currently installed".into());
+            }
             check_printer_status(&printer)?;
             if mode == "raw" {
                 submit_raw(&printer, &bytes)?;
@@ -451,6 +449,8 @@ mod tests {
     #[ignore = "requires a disposable Windows file-backed virtual printer"]
     fn virtual_spooler_prints_raw_and_replays_without_duplicate() {
         let printer = std::env::var("RESTORA_TEST_PRINTER").expect("virtual printer name");
+        let installed = enumerate_printers().unwrap();
+        assert_eq!(installed.iter().filter(|name| *name == &printer).count(), 1);
         let dir = PathBuf::from(std::env::var("RESTORA_TEST_JOURNAL").expect("journal directory"));
         fs::create_dir_all(&dir).unwrap();
         let request = |key: &str, width: usize, copies: u32| -> PrintRequest {
