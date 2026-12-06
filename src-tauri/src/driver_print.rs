@@ -103,10 +103,10 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
         ..Default::default()
     };
     let result = (|| {
-        let dpi_x = unsafe { GetDeviceCaps(dc, LOGPIXELSX) };
-        let dpi_y = unsafe { GetDeviceCaps(dc, LOGPIXELSY) };
-        let page_w = unsafe { GetDeviceCaps(dc, HORZRES) };
-        let page_h = unsafe { GetDeviceCaps(dc, VERTRES) };
+        let dpi_x = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
+        let dpi_y = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSY) };
+        let page_w = unsafe { GetDeviceCaps(Some(dc), HORZRES) };
+        let page_h = unsafe { GetDeviceCaps(Some(dc), VERTRES) };
         if dpi_x <= 0 || dpi_y <= 0 || page_w <= 0 || page_h <= 0 {
             return Err("Invalid printer paper settings".into());
         }
