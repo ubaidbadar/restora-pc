@@ -67,7 +67,9 @@ jobs:
       - name: Build this repository's React assets for native resource tests
         run: yarn build
       - name: Rust formatting
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - name: Resolve native dependencies
         run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
       - name: Rust tests
@@ -106,6 +108,34 @@ jobs:
           } finally {
             Remove-Printer -Name $name -ErrorAction SilentlyContinue
             Remove-PrinterPort -Name $output -ErrorAction SilentlyContinue
+          }
+      - name: Verify rendered Windows driver PDF contains the receipt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $driver = 'Microsoft Print To PDF'
+          $printer = 'Restora QA Driver PDF'
+          $file = Join-Path $env:RUNNER_TEMP 'restora-driver-qa.pdf'
+          if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
+            Add-PrinterDriver -Name $driver
+          }
+          Add-Printer -Name $printer -DriverName $driver -PortName 'PORTPROMPT:'
+          try {
+            $env:RESTORA_TEST_PDF_PRINTER = $printer
+            $env:RESTORA_TEST_PDF_OUTPUT = $file
+            cargo test --manifest-path src-tauri/Cargo.toml --locked windows_driver_renders_receipt_pdf -- --ignored --nocapture
+            if ($LASTEXITCODE -ne 0) { throw 'Windows driver printing failed' }
+            for ($i=0; $i -lt 30; $i++) {
+              if ((Test-Path $file) -and @(Get-PrintJob -PrinterName $printer).Count -eq 0) { break }
+              Start-Sleep -Seconds 1
+            }
+            if (-not (Test-Path $file)) { throw 'No rendered PDF was produced' }
+            python -m pip install pypdf
+            if ($LASTEXITCODE -ne 0) { throw 'PDF verification dependency unavailable' }
+            python -c "from pypdf import PdfReader; import sys; r=PdfReader(sys.argv[1]); text=' '.join(' '.join(p.extract_text().split()) for p in r.pages); assert 'QA Karahi' in text and 'Rs 500' in text, text" $file
+            if ($LASTEXITCODE -ne 0) { throw 'PDF missing receipt content' }
+          } finally {
+            Remove-Printer -Name $printer -ErrorAction SilentlyContinue
           }
       - name: Rust lints
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings

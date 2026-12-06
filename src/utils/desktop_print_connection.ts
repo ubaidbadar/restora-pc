@@ -7,6 +7,7 @@ import offlineDb from './offline_db';
 import type PrintAgent from '../types/print_agent';
 import type Printer from '../types/printer';
 import type Order from '../types/order';
+import { getPrinterModes } from './printer_mode';
 
 export interface DesktopConnection {
   agentId: string;
@@ -94,7 +95,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
       // Keep retryable failures queued, and acknowledge only after native durable journal submission.
       // Retried jobs use the same key, printer and copy index after an acknowledgement loss.
       try {
-        await invoke('native_print', { request: { ...job, branchId: connection.branchId } });
+        await invoke('native_print', { request: { ...job, branchId: connection.branchId, printerModes: getPrinterModes() } });
       } catch {
         continue;
       }

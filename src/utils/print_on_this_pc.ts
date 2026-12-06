@@ -5,6 +5,7 @@ import type Order from '../types/order';
 import type Printer from '../types/printer';
 import { desktopConnection } from './desktop_print_connection';
 import { invoke } from '@tauri-apps/api/core';
+import { getPrinterModes } from './printer_mode';
 
 /**
  * Prints an order's slip on this PC's printers through the print agent, which works without internet: the printers come
@@ -62,6 +63,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           kind,
           order: { ...order, items },
           printer: printer?.systemName,
+          printerModes: getPrinterModes(),
           header,
           logoData,
           width: printer?.width ?? 48,

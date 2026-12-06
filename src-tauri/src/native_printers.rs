@@ -3,7 +3,7 @@ use crate::slips;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
     io::Write,
     path::PathBuf,
@@ -26,6 +26,8 @@ pub struct PrintRequest {
     #[serde(default)]
     printer: Option<String>,
     kind: String,
+    #[serde(default)]
+    printer_modes: HashMap<String, String>,
     order: slips::Order,
     #[serde(default)]
     header: slips::Header,
@@ -95,6 +97,14 @@ impl PrintState {
             return Err("The selected Windows printer is not currently installed".into());
         }
 
+        let mode = request
+            .printer_modes
+            .get(&printer)
+            .map(String::as_str)
+            .unwrap_or("driver");
+        if !matches!(mode, "driver" | "raw") {
+            return Err("Unknown printer mode".into());
+        }
         let mut header = request.header;
         header.logo_file = request
             .logo_data
@@ -129,7 +139,11 @@ impl PrintState {
                 continue;
             }
 
-            submit_raw(&printer, &bytes)?;
+            if mode == "raw" {
+                submit_raw(&printer, &bytes)?;
+            } else {
+                crate::driver_print::submit(&printer, &bytes, width)?;
+            }
             // Write and flush AFTER successful Windows submission, before returning
             // to JS. This prevents replay after normal app restarts.
             let parent = self
@@ -415,6 +429,7 @@ mod tests {
                 "orderKey": key,
                 "kind": "receipt",
                 "printer": printer,
+                "printerModes": { (printer.clone()): "raw" },
                 "width": width,
                 "copies": copies,
                 "order": {

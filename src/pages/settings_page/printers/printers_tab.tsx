@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Button from '../../../ui/button';
+import Select from '../../../ui/select';
+import { getPrinterModes, setPrinterMode } from '../../../utils/printer_mode';
+import toast from '../../../utils/toast';
 import { connectDesktopPrinting, desktopPrintScope, loadDesktopConnection } from '../../../utils/desktop_print_connection';
 import type { DesktopConnection } from '../../../utils/desktop_print_connection';
 import useWorkplace from '../../../hooks/useWorkplace';
@@ -18,6 +21,7 @@ interface NativePrinter {
 function NativePrinters() {
   const [printers, setPrinters] = useState<NativePrinter[]>([]);
   const [error, setError] = useState<string>();
+  const [modes, setModes] = useState(getPrinterModes);
   const [connection, setConnection] = useState<DesktopConnection>();
   const [connecting, setConnecting] = useState(false);
   const mayConnect = can(useWorkplace(), 'devices:manage');
@@ -60,9 +64,31 @@ function NativePrinters() {
           }}>{connecting ? 'Connecting…' : 'Connect desktop printing'}</Button>}
         {error ? <p role="alert" className="text-danger-700">{error}</p> :
           defaultPrinter ? <p role="status">Default printer: <strong>{defaultPrinter.name}</strong></p> :
-            <p role="status">No Windows default printer detected. Install your thermal printer and set it as default in Windows Settings.</p>}
+            <p role="status">No Windows default printer detected. Install your printer and set it as default in Windows Settings.</p>}
         {printers.length > 0 && (
-          <p className="text-muted">Windows detected {printers.length} installed printer{printers.length === 1 ? '' : 's'} without needing a test print.</p>
+          <div className="flex flex-col gap-3">
+            <p className="text-muted">Select Windows driver for ordinary or virtual printers. Use RAW ESC/POS only for compatible thermal printers. Settings are saved on this PC.</p>
+            {printers.map(printer => (
+              <Select
+                key={printer.name}
+                label={printer.name + (printer.isDefault ? ' (default)' : '')}
+                aria-label={'Printing method for ' + printer.name}
+                value={modes[printer.name] ?? 'driver'}
+                options={[
+                  { value: 'driver', label: 'Windows driver (recommended)' },
+                  { value: 'raw', label: 'RAW ESC/POS (thermal)' },
+                ]}
+                onChange={event => {
+                  try {
+                    setPrinterMode(printer.name, event.target.value === 'raw' ? 'raw' : 'driver');
+                    setModes(getPrinterModes());
+                  } catch {
+                    toast.error('Could not save the printer settings on this PC.');
+                  }
+                }}
+              />
+            ))}
+          </div>
         )}
       </div>
     </SectionCard>
