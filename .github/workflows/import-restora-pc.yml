@@ -1,0 +1,60 @@
+name: Import PR 125 and verify port-free desktop
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-restora-pc.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restora-pc-initial-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.migrate.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Import exact public source snapshot and apply desktop-only corrections
+        id: migrate
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -e src-tauri/Cargo.toml ]; then
+            echo "Repository has already been imported; no files will be overwritten."
+            echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          source_sha=8d47fbb0843dc098fdf0ec4544a6829183be022e
+          source_dir="$(mktemp -d)"
+          git -C "$source_dir" init -q
+          git -C "$source_dir" fetch --depth=1 https://github.com/ubaidbadar/restora-web.git "$source_sha"
+          test "$(git -C "$source_dir" rev-parse FETCH_HEAD)" = "$source_sha"
+          # Do not import website deployment or preview workflows into the desktop project.
+          git -C "$source_dir" archive FETCH_HEAD | tar --exclude='.github/workflows' --exclude='README.md' -xf -
+          python3 .github/scripts/import-port-free.py
+          node --test scripts/desktop-assets.test.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git diff --cached --stat
+          git commit -m "Import Restora Web PR 125 and harden port-free native desktop"
+          git push origin HEAD:main
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: import
+    uses: ./.github/workflows/tauri-windows.yml
+    permissions:
+      contents: read
+    with:
+      source_ref: ${{ needs.import.outputs.commit }}
