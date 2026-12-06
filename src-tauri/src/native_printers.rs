@@ -402,6 +402,54 @@ mod tests {
         assert_eq!(printer_problem(0), None);
     }
 
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires a disposable Windows file-backed virtual printer"]
+    fn virtual_spooler_prints_raw_and_replays_without_duplicate() {
+        let printer = std::env::var("RESTORA_TEST_PRINTER").expect("virtual printer name");
+        let dir = PathBuf::from(std::env::var("RESTORA_TEST_JOURNAL").expect("journal directory"));
+        fs::create_dir_all(&dir).unwrap();
+        let request = |key: &str, width: usize, copies: u32| -> PrintRequest {
+            serde_json::from_value(serde_json::json!({
+                "branchId": "test-branch",
+                "orderKey": key,
+                "kind": "receipt",
+                "printer": printer,
+                "width": width,
+                "copies": copies,
+                "order": {
+                    "dailyToken": "QA-2026",
+                    "type": "takeaway",
+                    "items": [{"name": "QA Karahi", "qty": 2, "price": 250}],
+                    "subtotal": 500,
+                    "total": 500,
+                    "paymentStatus": "paid",
+                    "paymentMethod": "cash"
+                },
+                "header": {"restaurant": "Restora QA"}
+            }))
+            .unwrap()
+        };
+        let state = PrintState::new(dir.clone());
+        assert!(state.submit(request("bad-width", 40, 1)).is_err());
+        assert!(state.submit(request("bad-copies", 32, 0)).is_err());
+        assert!(state.submit(request("receipt-58", 32, 1)).unwrap().printed);
+        assert!(state.submit(request("receipt-80", 48, 2)).unwrap().printed);
+        let duplicate = state.submit(request("receipt-80", 48, 2)).unwrap();
+        assert!(duplicate.duplicate && !duplicate.printed);
+        drop(state);
+        let reopened = PrintState::new(dir.clone());
+        let duplicate = reopened.submit(request("receipt-80", 48, 2)).unwrap();
+        assert!(duplicate.duplicate && !duplicate.printed);
+        assert_eq!(
+            fs::read_to_string(dir.join("printed_slips.log"))
+                .unwrap()
+                .lines()
+                .count(),
+            3
+        );
+    }
+
     #[test]
     fn journal_survives_restart_and_prevents_duplicate_key() {
         let dir =
