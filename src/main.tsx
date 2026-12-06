@@ -17,6 +17,7 @@ import type OutboxState from './types/outbox_state';
 import offlineDb from './utils/offline_db';
 import syncOutbox from './utils/sync_outbox';
 import applyAppearance from './utils/apply_appearance';
+import isRecoverableSessionError from './utils/is_recoverable_session_error';
 
 // The PC Agent opens the installed PWA through the web+restora protocol.
 const routeFromAgentLaunch = (request: string | null): string | undefined => {
@@ -99,7 +100,9 @@ Promise.all([getCache.load(), offlineDb.get<Pick<OutboxState, 'items' | 'savedId
   .catch(async (err) => {
     // A 401 was already handled by the api interceptor (signed out, or a locked terminal).
     if (useAuthStore.getState().me !== undefined) return;
-    const saved = err.response ? undefined : await offlineDb.get<Me>('me');
+    const recoverable = isRecoverableSessionError(err);
+    const saved = recoverable ? await offlineDb.get<Me>('me') : undefined;
+    if (recoverable) useOutboxStore.getState().setOnline(false);
     useAuthStore.getState().setMe(saved ?? null);
   })
   .finally(() => void syncOutbox());
@@ -116,12 +119,26 @@ useAuthStore.subscribe(() => {
 });
 
 // Back online: send what waited. While anything waits, try every 30 seconds too (the online event is not always fired).
-window.addEventListener('online', () => {
-  useOutboxStore.getState().setOnline(true);
-  void syncOutbox();
-});
+let checkingConnection = false;
+const recoverConnection = async () => {
+  if (checkingConnection || !navigator.onLine || !useAuthStore.getState().me) return;
+  checkingConnection = true;
+  try {
+    if (!useOutboxStore.getState().online) {
+      const before = useAuthStore.getState().me;
+      const { data } = await api.get<Me>('/me', { timeout: 10_000 });
+      if (useAuthStore.getState().me !== before) return;
+      useAuthStore.getState().setMe(data);
+      useOutboxStore.getState().setOnline(true);
+    }
+    await syncOutbox();
+  } catch {
+    // A temporary backend outage may not trigger an operating-system online event.
+  } finally { checkingConnection = false; }
+};
+window.addEventListener('online', () => void recoverConnection());
 window.addEventListener('offline', () => useOutboxStore.getState().setOnline(false));
-window.setInterval(() => useOutboxStore.getState().items.length && void syncOutbox(), 30_000);
+window.setInterval(() => void recoverConnection(), 30_000);
 
 
 const UPDATE_CHECK_MS = 60 * 60 * 1000;

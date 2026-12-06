@@ -22,13 +22,13 @@ export default async function printSlip(order: Order, kind: 'kitchen' | 'receipt
     // Native Tauri printing is direct Winspool I/O. No server print job,
     // agent pairing, localhost service, or browser print dialog.
     if (await printOnThisPc(order, kind)) {
-      toast.success(kind === 'kitchen' ? 'Kitchen slip sent to Windows' : 'Receipt sent to Windows');
+      toast.info(kind === 'kitchen' ? 'Kitchen slip submitted to Windows. Check printer output.' : 'Receipt submitted to Windows. Check printer output.', { label: 'Print dialog', onClick: () => printOrder(order, kind) });
     } else {
-      toast.error('Could not print. Check that an ESC/POS thermal printer is installed and set as the Windows default.');
+      toast.error('Could not submit the print job. Check your printer and its printing mode. Check the paper before retrying.', { label: 'Print dialog', onClick: () => printOrder(order, kind) });
     }
     return;
   }
-  if ((await viaBackend(order, kind)) || (await printOnThisPc(order, kind))) {
+  if (await viaBackend(order, kind)) {
     toast.success(kind === 'kitchen' ? 'Kitchen slip sent to the printer' : 'Receipt sent to the printer');
     return;
   }

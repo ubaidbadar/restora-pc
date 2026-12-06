@@ -16,7 +16,7 @@ vi.mock('./agent_row', () => ({ default: ({ agent }: { agent: PrintAgent }) => (
 
 const request = vi.mocked(api) as unknown as ReturnType<typeof vi.fn>;
 const inventory = (label: string) => [{
-  _id: 'pc1', name: 'Counter PC', branchId: 'branch1', lastSeenAt: new Date().toISOString(),
+  _id: 'pc1', client: 'desktop', name: 'Counter PC', branchId: 'branch1', lastSeenAt: new Date().toISOString(),
   printers: [{ systemName: 'Windows Printer', label, present: true }],
 }];
 async function tick(ms = 1) {
@@ -36,6 +36,15 @@ describe('live PC printer list', () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+  });
+
+  it('does not offer old agent setup when legacy connections exist', async () => {
+    request.mockResolvedValue({ data: [{ ...inventory('Legacy printer')[0], client: 'legacy' }] });
+    render(<AgentsCard categories={[]} />);
+    await tick();
+    expect(screen.queryByText('Legacy printer')).toBeNull();
+    expect(screen.getByText('Get Restora PC')).toBeTruthy();
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it('shows inventory updates on the open page without disconnecting or pairing', async () => {

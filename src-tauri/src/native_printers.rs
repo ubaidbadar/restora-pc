@@ -1,9 +1,9 @@
-//! First-party Windows printing. No localhost listener, agent process, or pairing protocol.
+//! First-party Windows printing. No localhost listener or separate agent process.
 use crate::slips;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{self, OpenOptions},
     io::Write,
     path::PathBuf,
@@ -23,7 +23,11 @@ pub struct PrinterInfo {
 pub struct PrintRequest {
     branch_id: String,
     order_key: String,
+    #[serde(default)]
+    printer: Option<String>,
     kind: String,
+    #[serde(default)]
+    printer_modes: HashMap<String, String>,
     order: slips::Order,
     #[serde(default)]
     header: slips::Header,
@@ -81,13 +85,21 @@ impl PrintState {
         if !(1..=5).contains(&copies) {
             return Err("The maximum is five copies".into());
         }
-        let printer =
-            default_printer().ok_or("Set a Windows default thermal printer before printing")?;
-        let installed = enumerate_printers()?;
-        if !installed.iter().any(|name| name == &printer) {
-            return Err("The Windows default printer is not currently installed".into());
+        let printer = match request.printer {
+            Some(name) if !name.trim().is_empty() && name.len() <= 800 => name,
+            Some(_) => return Err("Invalid Windows printer name".into()),
+            None => {
+                default_printer().ok_or("Select a printer in Restora or set a Windows default printer")?
+            }
+        };
+        let mode = request
+            .printer_modes
+            .get(&printer)
+            .map(String::as_str)
+            .unwrap_or("driver");
+        if !matches!(mode, "driver" | "raw") {
+            return Err("Unknown printer mode".into());
         }
-
         let mut header = request.header;
         header.logo_file = request
             .logo_data
@@ -122,7 +134,15 @@ impl PrintState {
                 continue;
             }
 
-            submit_raw(&printer, &bytes)?;
+            if !enumerate_printers()?.iter().any(|name| name == &printer) {
+                return Err("The selected Windows printer is not currently installed".into());
+            }
+            check_printer_status(&printer)?;
+            if mode == "raw" {
+                submit_raw(&printer, &bytes)?;
+            } else {
+                crate::driver_print::submit(&printer, &bytes, width)?;
+            }
             // Write and flush AFTER successful Windows submission, before returning
             // to JS. This prevents replay after normal app restarts.
             let parent = self
@@ -251,37 +271,47 @@ fn enumerate_printers() -> Result<Vec<String>, String> {
         EnumPrintersW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL, PRINTER_INFO_4W,
     };
     use windows::core::PWSTR;
-    let mut needed = 0u32;
-    let mut count = 0u32;
+    use windows::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER;
     let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
-    let _ = unsafe { EnumPrintersW(flags, PWSTR::null(), 4, None, &mut needed, &mut count) };
-    if needed == 0 {
-        return Ok(Vec::new());
+    // The installed printer list can change between sizing and reading.
+    for _ in 0..3 {
+        let mut needed = 0u32;
+        let mut count = 0u32;
+        match unsafe { EnumPrintersW(flags, PWSTR::null(), 4, None, &mut needed, &mut count) } {
+            Ok(()) if needed == 0 => return Ok(Vec::new()),
+            Ok(()) => {}
+            Err(error) if error.code() == windows::core::HRESULT::from_win32(ERROR_INSUFFICIENT_BUFFER.0) => {}
+            Err(error) => return Err(format!("Windows printer discovery failed: {error}")),
+        }
+        if needed == 0 || needed > 16 * 1024 * 1024 {
+            return Err("Invalid Windows printer inventory size".into());
+        }
+        let mut storage = vec![0u64; (needed as usize).div_ceil(8)];
+        let bytes = unsafe {
+            std::slice::from_raw_parts_mut(storage.as_mut_ptr().cast::<u8>(), storage.len() * 8)
+        };
+        match unsafe { EnumPrintersW(flags, PWSTR::null(), 4, Some(bytes), &mut needed, &mut count) } {
+            Ok(()) => {}
+            Err(error) if error.code() == windows::core::HRESULT::from_win32(ERROR_INSUFFICIENT_BUFFER.0) => continue,
+            Err(error) => return Err(format!("Windows printer discovery failed: {error}")),
+        }
+        if count as usize > storage.len() * 8 / std::mem::size_of::<PRINTER_INFO_4W>() {
+            return Err("Invalid Windows printer inventory".into());
+        }
+        let records = unsafe {
+            std::slice::from_raw_parts(storage.as_ptr().cast::<PRINTER_INFO_4W>(), count as usize)
+        };
+        let mut names: Vec<String> = records
+            .iter()
+            .filter(|row| !row.pPrinterName.is_null())
+            .filter_map(|row| unsafe { row.pPrinterName.to_string().ok() })
+            .filter(|name| !name.is_empty())
+            .collect();
+        names.sort_by_cached_key(|name| name.to_lowercase());
+        names.dedup();
+        return Ok(names);
     }
-    // u64-backed storage ensures pointer alignment for PRINTER_INFO_4W.
-    let mut storage = vec![0u64; (needed as usize).div_ceil(8)];
-    let bytes = unsafe {
-        std::slice::from_raw_parts_mut(storage.as_mut_ptr().cast::<u8>(), storage.len() * 8)
-    };
-    unsafe {
-        EnumPrintersW(
-            flags,
-            PWSTR::null(),
-            4,
-            Some(bytes),
-            &mut needed,
-            &mut count,
-        )
-    }
-    .map_err(|error| format!("Windows printer discovery failed: {error}"))?;
-    let records = unsafe {
-        std::slice::from_raw_parts(storage.as_ptr().cast::<PRINTER_INFO_4W>(), count as usize)
-    };
-    Ok(records
-        .iter()
-        .filter_map(|row| unsafe { row.pPrinterName.to_string().ok() })
-        .filter(|name| !name.is_empty())
-        .collect())
+    Err("Windows printer list changed during discovery. Refresh the list.".into())
 }
 
 #[cfg(not(windows))]
@@ -308,16 +338,11 @@ fn printer_problem(status: u32) -> Option<&'static str> {
 }
 
 #[cfg(windows)]
-fn submit_raw(printer: &str, bytes: &[u8]) -> Result<(), String> {
-    use windows::Win32::Graphics::Printing::{
-        AbortPrinter, ClosePrinter, DOC_INFO_1W, EndDocPrinter, EndPagePrinter, GetPrinterW,
-        OpenPrinterW, PRINTER_HANDLE, StartDocPrinterW, StartPagePrinter, WritePrinter,
-    };
-    use windows::core::{PCWSTR, PWSTR};
-    let utf16 = |value: &str| value.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let name = utf16(printer);
+fn check_printer_status(printer: &str) -> Result<(), String> {
+    use windows::Win32::Graphics::Printing::{ClosePrinter, GetPrinterW, OpenPrinterW, PRINTER_HANDLE};
+    use windows::core::HSTRING;
     let mut handle = PRINTER_HANDLE::default();
-    unsafe { OpenPrinterW(PCWSTR(name.as_ptr()), &mut handle, None) }
+    unsafe { OpenPrinterW(&HSTRING::from(printer), &mut handle, None) }
         .map_err(|e| format!("Cannot open Windows printer: {e}"))?;
     let result = (|| {
         let mut needed = 0u32;
@@ -330,6 +355,30 @@ fn submit_raw(printer: &str, bytes: &[u8]) -> Result<(), String> {
                 return Err(problem.to_string());
             }
         }
+        Ok(())
+    })();
+    let _ = unsafe { ClosePrinter(handle) };
+    result
+}
+
+#[cfg(not(windows))]
+fn check_printer_status(_printer: &str) -> Result<(), String> {
+    Err("Windows printing requires Windows".into())
+}
+
+#[cfg(windows)]
+fn submit_raw(printer: &str, bytes: &[u8]) -> Result<(), String> {
+    use windows::Win32::Graphics::Printing::{
+        AbortPrinter, ClosePrinter, DOC_INFO_1W, EndDocPrinter, EndPagePrinter,
+        OpenPrinterW, PRINTER_HANDLE, StartDocPrinterW, StartPagePrinter, WritePrinter,
+    };
+    use windows::core::{PCWSTR, PWSTR};
+    let utf16 = |value: &str| value.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let name = utf16(printer);
+    let mut handle = PRINTER_HANDLE::default();
+    unsafe { OpenPrinterW(PCWSTR(name.as_ptr()), &mut handle, None) }
+        .map_err(|e| format!("Cannot open Windows printer: {e}"))?;
+    let result = (|| {
         let mut title = utf16("Restora POS receipt");
         let mut datatype = utf16("RAW");
         let document = DOC_INFO_1W {
@@ -393,6 +442,57 @@ mod tests {
         assert!(printer_problem(0x10).is_some());
         assert!(printer_problem(0x400000).is_some());
         assert_eq!(printer_problem(0), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires a disposable Windows file-backed virtual printer"]
+    fn virtual_spooler_prints_raw_and_replays_without_duplicate() {
+        let printer = std::env::var("RESTORA_TEST_PRINTER").expect("virtual printer name");
+        let installed = enumerate_printers().unwrap();
+        assert_eq!(installed.iter().filter(|name| *name == &printer).count(), 1);
+        let dir = PathBuf::from(std::env::var("RESTORA_TEST_JOURNAL").expect("journal directory"));
+        fs::create_dir_all(&dir).unwrap();
+        let request = |key: &str, width: usize, copies: u32| -> PrintRequest {
+            serde_json::from_value(serde_json::json!({
+                "branchId": "test-branch",
+                "orderKey": key,
+                "kind": "receipt",
+                "printer": printer,
+                "printerModes": { (printer.clone()): "raw" },
+                "width": width,
+                "copies": copies,
+                "order": {
+                    "dailyToken": "QA-2026",
+                    "type": "takeaway",
+                    "items": [{"name": "QA Karahi", "qty": 2, "price": 250}],
+                    "subtotal": 500,
+                    "total": 500,
+                    "paymentStatus": "paid",
+                    "paymentMethod": "cash"
+                },
+                "header": {"restaurant": "Restora QA"}
+            }))
+            .unwrap()
+        };
+        let state = PrintState::new(dir.clone());
+        assert!(state.submit(request("bad-width", 40, 1)).is_err());
+        assert!(state.submit(request("bad-copies", 32, 0)).is_err());
+        assert!(state.submit(request("receipt-58", 32, 1)).unwrap().printed);
+        assert!(state.submit(request("receipt-80", 48, 2)).unwrap().printed);
+        let duplicate = state.submit(request("receipt-80", 48, 2)).unwrap();
+        assert!(duplicate.duplicate && !duplicate.printed);
+        drop(state);
+        let reopened = PrintState::new(dir.clone());
+        let duplicate = reopened.submit(request("receipt-80", 48, 2)).unwrap();
+        assert!(duplicate.duplicate && !duplicate.printed);
+        assert_eq!(
+            fs::read_to_string(dir.join("printed_slips.log"))
+                .unwrap()
+                .lines()
+                .count(),
+            3
+        );
     }
 
     #[test]

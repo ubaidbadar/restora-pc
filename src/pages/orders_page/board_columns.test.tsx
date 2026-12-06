@@ -132,7 +132,7 @@ describe('Orders board', () => {
     expect(await screen.findByText('Cash')).toBeTruthy();
     fireEvent.click(screen.getByText('Cash'));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/orders/e/payment', { paymentMethod: 'cash' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/orders/e/payment', expect.objectContaining({ paymentMethod: 'cash', paymentRequestId: expect.any(String) })));
     expect(onOrderUpdated).toHaveBeenCalledWith({ ...ORDERS[4], paymentStatus: 'paid', paymentMethod: 'cash' });
   });
 
@@ -149,7 +149,7 @@ describe('Orders board', () => {
     fireEvent.click(await screen.findByLabelText('Mark order as complete'));
     fireEvent.click(screen.getByRole('button', { name: /^Cash/ }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/orders/a/payment', { paymentMethod: 'cash' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/orders/a/payment', expect.objectContaining({ paymentMethod: 'cash', paymentRequestId: expect.any(String) })));
     await waitFor(() => expect(api.request).toHaveBeenCalledWith({
       method: 'patch',
       url: '/orders/a',
@@ -169,7 +169,7 @@ describe('Orders board', () => {
     expect(screen.getByLabelText('Mark order as complete')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Cash/ }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/orders/a/payment', { paymentMethod: 'cash' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/orders/a/payment', expect.objectContaining({ paymentMethod: 'cash', paymentRequestId: expect.any(String) })));
     expect(api.request).not.toHaveBeenCalled();
     expect(onOrderUpdated).toHaveBeenCalledWith(paid);
   });
@@ -275,6 +275,38 @@ describe('Orders board', () => {
     resolvePayment({ data: paid } as Awaited<ReturnType<typeof api.post>>);
     await waitFor(() => expect(api.request).toHaveBeenCalledOnce());
     expect(api.post).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Pay available on an unsynced offline order and queues payment before completion', async () => {
+    setWide(false);
+    useOutboxStore.setState({ online: false, items: [], savedIds: {} });
+    const pending = { ...ORDERS[0]!, pendingSync: true };
+    render(<MemoryRouter><BoardColumns orders={[pending]} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment for order 1' }));
+    fireEvent.click(screen.getByLabelText('Mark order as complete'));
+    fireEvent.click(screen.getByRole('button', { name: /^Cash/ }));
+    await waitFor(() => expect(useOutboxStore.getState().items).toHaveLength(2));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(api.request).not.toHaveBeenCalled();
+    expect(useOutboxStore.getState().items[0]).toMatchObject({
+      url: '/orders/a/payment', method: 'post', body: { paymentMethod: 'cash' },
+      preview: { paymentStatus: 'paid', paymentMethod: 'cash' },
+    });
+    expect(useOutboxStore.getState().items[1]).toMatchObject({ url: '/orders/a', method: 'patch', body: { status: 'completed' } });
+    expect(useOutboxStore.getState().items[0]?.id).not.toBe(useOutboxStore.getState().items[1]?.id);
+  });
+
+  it('retains the same payment id if the server response is lost', async () => {
+    setWide(false);
+    vi.mocked(api.post).mockRejectedValue({ isAxiosError: true, code: 'ERR_NETWORK' });
+    render(<MemoryRouter><BoardColumns orders={ORDERS} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment for order 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Cash/ }));
+    await waitFor(() => expect(useOutboxStore.getState().items).toHaveLength(1));
+    const body = vi.mocked(api.post).mock.calls[0]?.[1];
+    expect(body).toMatchObject({ paymentRequestId: expect.any(String), paymentMethod: 'cash' });
+    expect(useOutboxStore.getState().items[0]?.body).toEqual(body);
+    expect(useOutboxStore.getState().online).toBe(false);
   });
 
   it('does not show pay button for completed orders that are already paid', () => {

@@ -39,8 +39,8 @@ export default function OrderCardFooter({ order, onOrderUpdated }: OrderCardFoot
   const canMove = can(workplace, 'orders:update');
   const canCancel = can(workplace, 'orders:cancel');
   const next = canMove ? nextOrderStatus(order) : null;
-  // Payments change what customers owe, so they wait for internet. A guest's order is accepted before it is paid.
-  const payable = can(workplace, 'orders:payment') && order.status !== 'cancelled' && order.paymentStatus === 'unpaid' && !order.pendingSync && !pending;
+  // Offline payments are queued in the scoped outbox. Guest orders must be accepted first.
+  const payable = can(workplace, 'orders:payment') && order.status !== 'cancelled' && order.paymentStatus === 'unpaid' && !pending;
   const button = 'min-w-0 flex-1 basis-full whitespace-nowrap @[15rem]:basis-0';
 
   const handleAdvance = () => {

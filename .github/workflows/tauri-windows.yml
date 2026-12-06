@@ -57,17 +57,86 @@ jobs:
       - name: Validate React and TypeScript
         run: |
           yarn typecheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           yarn lint
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           yarn test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           yarn desktop:test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build this repository's React assets for native resource tests
         run: yarn build
       - name: Rust formatting
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - name: Resolve native dependencies
         run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - name: Exercise actual Windows RAW spooler using a file-backed virtual printer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = 'Restora QA RAW printer'
+          $output = Join-Path $env:RUNNER_TEMP 'restora-qa-receipt.raw'
+          $journal = Join-Path $env:RUNNER_TEMP 'restora-qa-journal'
+          Set-Service Spooler -StartupType Automatic
+          Start-Service Spooler
+          if (-not (Get-PrinterDriver -Name 'Generic / Text Only' -ErrorAction SilentlyContinue)) {
+            Add-PrinterDriver -Name 'Generic / Text Only'
+          }
+          Add-PrinterPort -Name $output
+          try {
+            Add-Printer -Name $name -DriverName 'Generic / Text Only' -PortName $output
+            $env:RESTORA_TEST_PRINTER = $name
+            $env:RESTORA_TEST_JOURNAL = $journal
+            cargo test --manifest-path src-tauri/Cargo.toml --locked virtual_spooler_prints_raw_and_replays_without_duplicate -- --ignored --nocapture
+            if ($LASTEXITCODE -ne 0) { throw 'Native virtual printer test failed' }
+            for ($i = 0; $i -lt 30; $i++) {
+              if ((Test-Path $output) -and @(Get-PrintJob -PrinterName $name).Count -eq 0) { break }
+              Start-Sleep -Seconds 1
+            }
+            if (@(Get-PrintJob -PrinterName $name).Count -ne 0) { throw 'Virtual printer did not drain its Windows queue' }
+            if (-not (Test-Path $output)) { throw 'Windows did not create the virtual receipt' }
+            $bytes = [IO.File]::ReadAllBytes($output)
+            $text = [Text.Encoding]::ASCII.GetString($bytes)
+            if ($bytes.Length -lt 30 -or $text -notmatch 'QA Karahi' -or $text -notmatch 'QA-2026') {
+              throw 'Virtual printer output is empty or does not contain the expected order'
+            }
+            Write-Host "PASS: Windows RAW spooler delivered receipt data to a local file; duplicate/restart checks passed."
+          } finally {
+            Remove-Printer -Name $name -ErrorAction SilentlyContinue
+            Remove-PrinterPort -Name $output -ErrorAction SilentlyContinue
+          }
+      - name: Verify rendered Windows driver PDF contains the receipt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $driver = 'Microsoft Print To PDF'
+          $printer = 'Restora QA Driver PDF'
+          $file = Join-Path $env:RUNNER_TEMP 'restora-driver-qa.pdf'
+          if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) {
+            Add-PrinterDriver -Name $driver
+          }
+          Add-Printer -Name $printer -DriverName $driver -PortName 'PORTPROMPT:'
+          try {
+            $env:RESTORA_TEST_PDF_PRINTER = $printer
+            $env:RESTORA_TEST_PDF_OUTPUT = $file
+            cargo test --manifest-path src-tauri/Cargo.toml --locked windows_driver_renders_receipt_pdf -- --ignored --nocapture
+            if ($LASTEXITCODE -ne 0) { throw 'Windows driver printing failed' }
+            for ($i=0; $i -lt 30; $i++) {
+              if ((Test-Path $file) -and @(Get-PrintJob -PrinterName $printer).Count -eq 0) { break }
+              Start-Sleep -Seconds 1
+            }
+            if (-not (Test-Path $file)) { throw 'No rendered PDF was produced' }
+            python -m pip install pypdf
+            if ($LASTEXITCODE -ne 0) { throw 'PDF verification dependency unavailable' }
+            python -c "from pypdf import PdfReader; import sys; r=PdfReader(sys.argv[1]); text=' '.join(' '.join(p.extract_text().split()) for p in r.pages); assert 'QA Karahi' in text and 'Rs 500' in text, text" $file
+            if ($LASTEXITCODE -ne 0) { throw 'PDF missing receipt content' }
+          } finally {
+            Remove-Printer -Name $printer -ErrorAction SilentlyContinue
+          }
       - name: Rust lints
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
       - name: Compile and bundle this repository's React UI

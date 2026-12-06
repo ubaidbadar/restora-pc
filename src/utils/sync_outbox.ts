@@ -56,8 +56,11 @@ export default async function syncOutbox() {
         }
         // Temporary backend failures, rate limits and authentication changes
         // do not mean the order is invalid. Preserve it for a later retry.
-        if (status === 401 || status === 403 || status === 408 || status === 425 ||
-            status === 429 || status >= 500) break;
+        if (status === 408 || status === 425 || status === 429 || status >= 500) {
+          useOutboxStore.getState().setOnline(false);
+          break;
+        }
+        if (status === 401 || status === 403) break;
         // Even a definitive validation error needs human review: do NOT lose
         // an order just because a dish was removed while this device was offline.
         const message = getAxiosMessage(err);

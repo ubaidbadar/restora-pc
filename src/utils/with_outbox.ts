@@ -18,7 +18,9 @@ export default function withOutbox(orders: Order[]): Order[] {
     const [, , id, action] = item.url.split('/');
     if (!id) continue;
     const changes: Partial<Order> | undefined =
-      item.method === 'put'
+      action === 'payment' && item.preview
+        ? { ...(item.preview as Partial<Order>), paymentPendingSync: true }
+        : item.method === 'put'
         ? (item.preview as Partial<Order>)
         : action === 'cancel'
           ? { status: 'cancelled', cancellation: { ...(item.body as Partial<OrderCancellation>), at: item.createdAt } }

@@ -9,7 +9,7 @@ import can from '@shared/can';
 import Can from '../../components/can';
 import PosIdleLock from './pos_idle_lock';
 import SyncStatus from './sync_status';
-import AgentReconnect from './agent_reconnect';
+import DesktopPrintWorker from './desktop_print_worker';
 import useBreakpoint from '../../hooks/useBreakpoint';
 import api from '../../config/api';
 
@@ -44,9 +44,7 @@ function AppLayoutFrame({ lg, me, place }: { lg: boolean; me: ReturnType<typeof 
       <Can permission="orders:view">
         <LiveUpdates key={place} />
       </Can>
-      <Can permission="devices:manage">
-        {(window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ !== true && <AgentReconnect key={place} />}
-      </Can>
+      {(window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true && <DesktopPrintWorker key={place} />}
       {me?.device && <PosIdleLock seconds={me.device.settings.idleLockSeconds} />}
       {!lg && <BottomNav />}
     </div>
@@ -58,7 +56,7 @@ export default function AppLayout() {
   const { lg } = useBreakpoint();
   const me = useAuthStore((state) => state.me);
   // Pages start again (and load fresh data) when the restaurant or branch changes.
-  const place = `${me?.workplace?.restaurant._id}:${me?.workplace?.branch?._id}`;
+  const place = `${me?.user.id}:${me?.workplace?.restaurant._id}:${me?.workplace?.branch?._id}`;
   const TYPING = 'input, textarea, select, [contenteditable="true"]';
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
