@@ -110,6 +110,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
           ntn: get('ntn', workplace?.settings.receipt?.ntn),
           strn: get('strn', workplace?.settings.receipt?.strn),
           footer: get('footer', workplace?.settings.receipt?.footer),
+          showVerificationQr: job.header.showVerificationQr === true,
         };
         const logoData = job.kind === 'receipt' ? await receiptLogo(header.logo, restaurant?._id ?? '') : undefined;
         const receiptPng = job.kind === 'receipt' ? await renderReceiptPng(job.order, job.width, header, logoData) : undefined;

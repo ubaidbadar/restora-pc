@@ -544,7 +544,7 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
     let content_mm = if columns == 32 { 48.0 } else { 72.0 };
     let paper_width = if columns == 32 { 580 } else { 800 };
     let height_mm = content_mm * f64::from(image.height()) / f64::from(image.width());
-    let paper_height = ((height_mm + 4.0) * 10.0).ceil().clamp(300.0, 30000.0) as i16;
+    let paper_height = ((height_mm + 2.0) * 10.0).ceil().clamp(300.0, 30000.0) as i16;
     let dc = receipt_dc(&name, paper_width, paper_height)
         .unwrap_or_else(|| unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) });
     if dc.is_invalid() { return Err("Cannot open Windows printer driver".into()); }
@@ -556,7 +556,7 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
         if dx <= 0 || dy <= 0 || page_w <= 0 || page_h <= 0 { return Err("Invalid printer paper settings".into()); }
         let width = ((f64::from(dx) * content_mm / 25.4).round() as i32).min(page_w);
         let height = (f64::from(width) * f64::from(image.height()) / f64::from(image.width()) * f64::from(dy) / f64::from(dx)).ceil() as i32;
-        let top = (dy / 25).max(1);
+        let top = 0;
         if width <= 0 || height <= 0 || height + top > page_h {
             return Err("Receipt does not fit the selected driver paper; choose a longer receipt form".into());
         }

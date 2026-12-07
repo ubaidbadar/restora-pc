@@ -39,7 +39,7 @@ try {
       ctx.fillStyle = '#444'; ctx.fillRect(0, 0, 128, 128);
       ctx.fillStyle = 'white'; ctx.fillRect(30, 30, 68, 68);
       const logo = canvas.toDataURL('image/png');
-      const header = { restaurant: 'Tandoor House', branch: 'Main branch', logo };
+      const header = { restaurant: 'Tandoor House', branch: 'Main branch', logo, showVerificationQr: true };
       const png = await renderReceiptPng(order, width, header);
       // Exercise the actual production remote-logo path, with encoded downloaded
       // bytes, rather than only the data-URL fixture.
@@ -53,11 +53,40 @@ try {
           !doc.querySelector('.verification svg') || !doc.querySelector('.grand').textContent.includes('2,071') || !doc.body.textContent.includes('Printed')) {
         throw new Error('Receipt template lost required invoice content');
       }
-      return { png, html, remote, missing };
+      const disabled = buildPrintHtml(order, 'receipt', width, { ...header, showVerificationQr: false });
+      const defaults = buildPrintHtml(order, 'receipt', width, { restaurant: header.restaurant, logo });
+      const kitchen = buildPrintHtml(order, 'kitchen', width, header);
+      const parse = value => new DOMParser().parseFromString(value, 'text/html');
+      for (const candidate of [disabled, defaults, kitchen]) {
+        if (parse(candidate).querySelector('.verification')) throw Error('Verification QR must be opt-in and receipt-only');
+      }
+      for (const change of [{ pendingSync: true }, { paymentPendingSync: true }, { status: 'cancelled' }]) {
+        if (parse(buildPrintHtml({ ...order, ...change }, 'receipt', width, header)).querySelector('.stamp')) throw Error('Invalid paid stamp');
+      }
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:absolute;left:-10000px;width:80mm;height:1000px';
+      frame.srcdoc = disabled;
+      await new Promise(resolve => { frame.onload = resolve; document.body.appendChild(frame); });
+      try {
+        const d = frame.contentDocument;
+        await d.fonts.ready;
+        const bounds = d.body.getBoundingClientRect();
+        const logoBounds = d.querySelector('.logo').getBoundingClientRect();
+        const nameBounds = d.querySelector('.head-details').getBoundingClientRect();
+        const stamp = d.querySelector('.stamp');
+        if (logoBounds.right > nameBounds.left || logoBounds.top - bounds.top > 12) throw Error('Logo header is not compact');
+        if (d.defaultView.getComputedStyle(stamp).position !== 'absolute') throw Error('Paid stamp is not absolute');
+        const totalHeight = bounds.height;
+        stamp.remove();
+        if (Math.abs(d.body.getBoundingClientRect().height - totalHeight) > .1) throw Error('Paid stamp increased receipt height');
+      } finally { frame.remove(); }
+      const noQr = await renderReceiptPng(order, width, { ...header, showVerificationQr: false });
+      return { png, html, remote, missing, noQr };
     }, { order, width });
     await writeFile(join(out, 'receipt-' + width + '.png'), Buffer.from(result.png));
     await writeFile(join(out, 'remote-logo-' + width + '.png'), Buffer.from(result.remote));
     await writeFile(join(out, 'no-logo-' + width + '.png'), Buffer.from(result.missing));
+    await writeFile(join(out, 'qr-disabled-' + width + '.png'), Buffer.from(result.noQr));
     const reference = await browser.newPage({ viewport: { width: 303, height: 1200 }, deviceScaleFactor: 2 });
     await reference.setContent(result.html);
     await reference.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images, image => image.decode())); });

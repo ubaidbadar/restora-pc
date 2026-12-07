@@ -34,6 +34,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
       ntn: receipt?.ntn,
       strn: receipt?.strn,
       footer: receipt?.footer,
+      showVerificationQr: receipt?.showVerificationQr === true,
     };
     const logoData = kind === 'receipt' ? await receiptLogo(header.logo, workplace?.restaurant._id ?? '') : undefined;
     const connection = await loadDesktopConnection(scope).catch(() => null);

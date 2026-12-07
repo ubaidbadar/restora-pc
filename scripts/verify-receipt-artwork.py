@@ -28,9 +28,11 @@ for width in (32, 48):
     remote = Image.open(root / f"remote-logo-{width}.png").convert("L")
     no_logo = Image.open(root / f"no-logo-{width}.png").convert("L")
     assert native.size == remote.size, "Downloaded logo changed receipt layout"
-    assert native.height > no_logo.height + native.width * 0.15, "Logo not given space in actual artwork"
-    # The test's square logo is the first object, not the restaurant text below it.
-    logo = remote.crop((remote.width * 3 // 8, int(remote.width * 0.06), remote.width * 5 // 8, int(remote.width * 0.29)))
+    disabled = Image.open(root / f"qr-disabled-{width}.png")
+    assert disabled.height < native.height - native.width * 0.20, "Disabled QR still consumes paper"
+    assert no_logo.height <= native.height, "Missing logo reserved extra space"
+    # The square QA logo is at the left of the compact header.
+    logo = remote.crop((0, int(remote.width * 0.02), int(remote.width * 0.24), int(remote.width * 0.20)))
     assert ImageStat.Stat(logo).mean[0] < 235, f"{width}: downloaded logo missing"
     compare(native, remote, f"{width}-column data/remote logo")
     compare(native, web, f"{width}-column native/browser")
