@@ -114,7 +114,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
         };
         const receiptPng = job.kind === 'receipt' ? await renderReceiptPng(job.order, job.width, header, logoData) : undefined;
         if (!current()) break;
-        await invoke('native_print', { request: { ...job, branchId: connection.branchId, printerModes: getPrinterModes(), logoData, receiptPng } });
+        await invoke('native_print', { request: { ...job, branchId: connection.branchId, printerModes: getPrinterModes(), receiptPng } });
       } catch {
         continue;
       }

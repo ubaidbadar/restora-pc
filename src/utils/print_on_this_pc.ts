@@ -65,7 +65,6 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           printer: printer?.systemName ?? getLocalPrinter(kind),
           printerModes: getPrinterModes(),
           header,
-          logoData,
           receiptPng,
           width,
           copies: printer?.copies ?? localOptions.copies,

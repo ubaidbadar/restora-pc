@@ -8,7 +8,7 @@ const { chromium } = require('../.github/order-page-e2e/node_modules/playwright'
 const out = process.env.RESTORA_RECEIPT_QA_DIR;
 if (!out) throw new Error('RESTORA_RECEIPT_QA_DIR is required');
 await mkdir(out, { recursive: true });
-const server = await createServer({ configFile: false, server: { host: '127.0.0.1', port: 0 }, optimizeDeps: { include: ['react'] } });
+const server = await createServer({ configFile: false, server: { host: '127.0.0.1', port: 0, strictPort: true }, optimizeDeps: { include: ['react'] } });
 await server.listen();
 let browser;
 try {

@@ -470,7 +470,7 @@ pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
     }
     let reader = image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
     let (w, h) = reader.into_dimensions().map_err(|e| e.to_string())?;
-    if w < 180 || w > 800 || h == 0 || h > 20_000 || u64::from(w) * u64::from(h) > 12_000_000 {
+    if !(180..=800).contains(&w) || !(1..=20_000).contains(&h) || u64::from(w) * u64::from(h) > 12_000_000 {
         return Err("Invalid receipt artwork dimensions".into());
     }
     let rgba = image::load_from_memory_with_format(png, image::ImageFormat::Png)
@@ -483,6 +483,7 @@ pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
 }
 
 pub fn raw_receipt(image: &image::RgbImage, columns: usize) -> Result<Vec<u8>, String> {
+    if !matches!(columns, 32 | 48) || image.width() == 0 || image.height() == 0 { return Err("Invalid RAW receipt dimensions".into()); }
     let w = (columns * 12) as u32;
     let h = ((u64::from(image.height()) * u64::from(w)) / u64::from(image.width())).max(1) as u32;
     if u64::from(w) * u64::from(h) / 8 > 1_900_000 { return Err("Receipt too long for RAW printing".into()); }

@@ -14,10 +14,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 async function embeddedLogo(source: string | undefined, bytes?: number[]): Promise<string | undefined> {
   let url: string | undefined;
   try {
-    if (source?.startsWith('data:image/')) {
-      url = source;
-    } else if (bytes?.length) {
+    if (bytes?.length) {
       url = URL.createObjectURL(new Blob([Uint8Array.from(bytes)]));
+    } else if (source?.startsWith('data:image/')) {
+      url = source;
     } else {
       return;
     }
