@@ -104,8 +104,11 @@ impl PrintState {
         header.logo_file = request
             .logo_data
             .filter(|data| data.len() <= 2 * 1024 * 1024);
-        let bytes = slips::render(&request.kind, &request.order, &header, width)
-            .ok_or("Unsupported print job")?;
+        let bytes = if mode == "raw" {
+            slips::render(&request.kind, &request.order, &header, width)
+        } else {
+            slips::render_driver(&request.kind, &request.order, &header, width)
+        }.ok_or("Unsupported print job")?;
         if bytes.len() > 500_000 {
             return Err("Print job is too large".into());
         }
