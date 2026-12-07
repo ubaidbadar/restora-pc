@@ -7,6 +7,7 @@ import { desktopPrintScope, loadDesktopConnection } from './desktop_print_connec
 import { invoke } from '@tauri-apps/api/core';
 import { getPrinterModes, getLocalPrinter, getLocalPrintOptions } from './printer_mode';
 import receiptLogo from './receipt_logo';
+import { renderReceiptPng } from './receipt_raster';
 
 /**
  * Prints an order's slip on this PC's printers through the print agent, which works without internet: the printers come
@@ -27,6 +28,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     const receipt = workplace?.settings.receipt;
     const header = {
       restaurant: workplace?.restaurant.name ?? '',
+      logo: workplace?.restaurant.logo,
       branch: branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined,
       phone: branch?.phone,
       ntn: receipt?.ntn,
@@ -51,6 +53,9 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
       if (desktopPrintScope() !== scope) return false;
       if (!items.length) continue;
       try {
+        const width = printer?.width ?? localOptions.width;
+        const receiptPng = kind === 'receipt' ? await renderReceiptPng(order, width, header, logoData) : undefined;
+        if (desktopPrintScope() !== scope) return false;
         await invoke('native_print', {
         request: {
           branchId,
@@ -61,7 +66,8 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           printerModes: getPrinterModes(),
           header,
           logoData,
-          width: printer?.width ?? localOptions.width,
+          receiptPng,
+          width,
           copies: printer?.copies ?? localOptions.copies,
         },
       });

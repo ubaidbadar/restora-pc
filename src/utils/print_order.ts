@@ -16,7 +16,7 @@ const line = (label: string, value: string, className = '') => `<div class="line
 
 const STYLES = `
   * { box-sizing: border-box; }
-  body { width: 72mm; margin: 0 auto; padding: 4mm 0 6mm; font: 12px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #000; font-variant-numeric: tabular-nums; }
+  body, .receipt-sheet { width: 72mm; margin: 0 auto; padding: 4mm 0 6mm; font: 12px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #000; font-variant-numeric: tabular-nums; }
   p { margin: 0; }
   .center { text-align: center; }
   .small { font-size: 10.5px; color: #333; }
@@ -54,7 +54,17 @@ const STYLES = `
  * Prints an order on an 80 mm receipt printer through the browser's print dialog: the kitchen slip (what to cook, big,
  * no prices) or the customer's receipt. Optional lines (tax numbers, branch phone, closing line) are left off while empty.
  */
-export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
+export interface ReceiptHeader {
+  restaurant?: string;
+  logo?: string;
+  branch?: string;
+  phone?: string;
+  ntn?: string;
+  strn?: string;
+  footer?: string;
+}
+
+export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width: 32 | 48 = 48, override?: ReceiptHeader) {
   const workplace = useAuthStore.getState().me?.workplace;
   const settings = workplace?.settings;
   const branch = workplace?.branch;
@@ -64,13 +74,22 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
   const address = order.type === 'delivery' ? [order.area, order.address].filter(Boolean).join(', ') : '';
   const join = (parts: (string | undefined)[], separator: string) => parts.filter(Boolean).join(separator);
 
+  const receiptHeader = override ?? {
+    restaurant: workplace?.restaurant.name,
+    logo: workplace?.restaurant.logo,
+    branch: branch ? join([branch.name, branch.address, branch.area, branch.city], ', ') : undefined,
+    phone: branch?.phone,
+    ntn: receipt.ntn,
+    strn: receipt.strn,
+    footer: receipt.footer,
+  };
   const header = isReceipt
     ? [
-        workplace?.restaurant.logo && `<img class="logo" src="${escape(workplace.restaurant.logo)}" alt="">`,
-        `<p class="name">${escape(workplace?.restaurant.name ?? '')}</p>`,
-        branch && `<p class="small">${escape(join([branch.name, branch.address, branch.area, branch.city], ', '))}</p>`,
-        branch?.phone && `<p class="small">${escape(branch.phone)}</p>`,
-        (receipt.ntn || receipt.strn) && `<p class="small">${escape(join([receipt.ntn && `NTN ${receipt.ntn}`, receipt.strn && `STRN ${receipt.strn}`], ' · '))}</p>`,
+        receiptHeader.logo && `<img class="logo" src="${escape(receiptHeader.logo)}" alt="">`,
+        `<p class="name">${escape(receiptHeader.restaurant ?? '')}</p>`,
+        receiptHeader.branch && `<p class="small">${escape(receiptHeader.branch)}</p>`,
+        receiptHeader.phone && `<p class="small">${escape(receiptHeader.phone)}</p>`,
+        (receiptHeader.ntn || receiptHeader.strn) && `<p class="small">${escape(join([receiptHeader.ntn && `NTN ${receiptHeader.ntn}`, receiptHeader.strn && `STRN ${receiptHeader.strn}`], ' · '))}</p>`,
       ]
     : ['<p class="name">KITCHEN</p>'];
 
@@ -110,12 +129,12 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
         ${!stamp ? `<p class="center">${order.status === 'cancelled' || order.cancellation ? 'CANCELLED · ' : ''}${order.paymentPendingSync ? 'PAYMENT AWAITING SYNC' : order.paymentStatus === 'paid' ? 'PREVIOUSLY PAID' : order.paymentStatus === 'khata' ? 'ON ACCOUNT (KHATA)' : 'UNPAID'}</p>` : ''}
       </div>
       <div class="footer center">
-        <p>${escape(receipt.footer || 'Thank you! Please come again.')}</p>
+        <p>${escape(receiptHeader.footer || 'Thank you! Please come again.')}</p>
         <p class="small">${escape(join([order.takenBy && `Served by ${order.takenBy}`, `Printed ${formatTime(printed)}`], ' · '))}</p>
       </div>`
     : '';
 
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Order #${order.dailyToken}</title><style>${STYLES}</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${order.dailyToken}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 11px; } .num { padding-left: 1mm; } .logo { max-width: 30mm; } .token b { font-size: 18px; } .stamp b { font-size: 24px; }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
     <body class="${kind}">
       <div class="head center">${header.filter(Boolean).join('')}</div>
       <hr class="rule">
@@ -125,7 +144,10 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
       <table><thead><tr>${columns}</tr></thead><tbody>${rows}</tbody></table>
       ${totals}
     </body></html>`;
+}
 
+export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
+  const html = buildPrintHtml(order, kind);
   // A hidden frame rather than a new window: no pop-up blocker, and it works in the installed app.
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');

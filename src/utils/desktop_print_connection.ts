@@ -9,6 +9,8 @@ import type Printer from '../types/printer';
 import type Order from '../types/order';
 import { getPrinterModes } from './printer_mode';
 import receiptLogo from './receipt_logo';
+import { renderReceiptPng } from './receipt_raster';
+import type { ReceiptHeader } from './print_order';
 
 export interface DesktopConnection {
   agentId: string;
@@ -98,8 +100,21 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
       try {
         const restaurant = useAuthStore.getState().me?.workplace?.restaurant;
         const logoData = job.kind === 'receipt' ? await receiptLogo(job.header.logo ?? restaurant?.logo, restaurant?._id ?? '') : undefined;
+        const workplace = useAuthStore.getState().me?.workplace;
+        const branch = workplace?.branch;
+        const get = (key: string, fallback?: string) => typeof job.header[key] === 'string' ? job.header[key] as string : fallback;
+        const header: ReceiptHeader = {
+          restaurant: get('restaurant', restaurant?.name),
+          logo: get('logo', restaurant?.logo),
+          branch: get('branch', branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined),
+          phone: get('phone', branch?.phone),
+          ntn: get('ntn', workplace?.settings.receipt?.ntn),
+          strn: get('strn', workplace?.settings.receipt?.strn),
+          footer: get('footer', workplace?.settings.receipt?.footer),
+        };
+        const receiptPng = job.kind === 'receipt' ? await renderReceiptPng(job.order, job.width, header, logoData) : undefined;
         if (!current()) break;
-        await invoke('native_print', { request: { ...job, branchId: connection.branchId, printerModes: getPrinterModes(), logoData } });
+        await invoke('native_print', { request: { ...job, branchId: connection.branchId, printerModes: getPrinterModes(), logoData, receiptPng } });
       } catch {
         continue;
       }
