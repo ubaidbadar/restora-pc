@@ -78,7 +78,7 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
     let ink = 0;
-    for (let i = 0; i < pixels.length; i += 16) if (pixels[i] < 180) ink++;
+    for (let i = 0; i < pixels.length; i += 16) if ((pixels[i] ?? 255) < 180) ink++;
     if (ink < 20) throw new Error('Receipt rendering produced a blank image');
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Receipt image encoding failed')), 'image/png'));
     if (blob.size > 2 * 1024 * 1024) throw new Error('Receipt image is too large');
