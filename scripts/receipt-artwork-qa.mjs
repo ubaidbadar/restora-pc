@@ -18,7 +18,7 @@ try {
   await page.route(origin + '/receipt-qa', route => route.fulfill({ contentType: 'text/html', body: '<html><body></body></html>' }));
   await page.goto(origin + '/receipt-qa');
   const order = {
-    _id: 'qa-1', branchId: 'qa', dailyToken: 1, type: 'dine_in', status: 'completed',
+    _id: 'qa-1', verificationCode: 'AbCdEf0123456789_-abcd', branchId: 'qa', dailyToken: 1, type: 'dine_in', status: 'completed',
     items: [
       { itemId: '1', name: 'Chicken Karahi', qty: 1, price: 1350, sizeName: 'Half', addons: [{ name: 'Raita', price: 0 }] },
       { itemId: '2', name: 'Daal Mash', qty: 1, price: 350 },
@@ -44,7 +44,7 @@ try {
       const html = buildPrintHtml(order, 'receipt', width, header);
       const doc = new DOMParser().parseFromString(html, 'text/html');
       if (doc.querySelectorAll('th').length !== 4 || !doc.querySelector('.stamp') || !doc.querySelector('.logo') ||
-          !doc.querySelector('.grand').textContent.includes('2,071') || !doc.body.textContent.includes('Printed')) {
+          !doc.querySelector('.verification svg') || !doc.querySelector('.grand').textContent.includes('2,071') || !doc.body.textContent.includes('Printed')) {
         throw new Error('Receipt template lost required invoice content');
       }
       return { png, html };

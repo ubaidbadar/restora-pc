@@ -44,13 +44,15 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:80mm;height:1px;border:0;visibility:hidden';
-  document.body.appendChild(frame);
+  frame.srcdoc = buildPrintHtml(order, 'receipt', width, { ...header, logo });
   try {
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Receipt layout timed out')), 8000);
+      frame.addEventListener('load', () => { clearTimeout(timeout); resolve(); }, { once: true });
+      document.body.appendChild(frame);
+    });
     const doc = frame.contentDocument;
     if (!doc) throw new Error('Receipt layout unavailable');
-    doc.open();
-    doc.write(buildPrintHtml(order, 'receipt', width, { ...header, logo }));
-    doc.close();
     await Promise.all(Array.from(doc.images, image => image.decode()));
     await doc.fonts.ready;
     const bounds = doc.body.getBoundingClientRect();
