@@ -19,8 +19,8 @@ on:
   workflow_dispatch:
 
 env:
-  MSIX_VERSION: 0.2.0.0
-  PACKAGE_NAME: RestoraPOS-0.2.0.0.msix
+  MSIX_VERSION: 0.2.0.1
+  PACKAGE_NAME: RestoraPOS-0.2.0.1.msix
 
 jobs:
   msix:
@@ -77,6 +77,6 @@ jobs:
       - name: Upload the MSIX artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RestoraPOS-0.2.0.0-msix
-          path: RestoraPOS-0.2.0.0.msix
+          name: RestoraPOS-0.2.0.1-msix
+          path: RestoraPOS-0.2.0.1.msix
           if-no-files-found: error
