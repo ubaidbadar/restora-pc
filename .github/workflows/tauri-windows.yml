@@ -295,6 +295,88 @@ jobs:
           } finally {
             foreach ($listener in $listeners) { $listener.Stop() }
           }
+      - name: Checkout pinned invoice-verification backend for isolated end-to-end QA
+        uses: actions/checkout@v5
+        with:
+          repository: ubaidbadar/restora-backend
+          ref: f6ed5221bf0e5c04327619e57c7585c9eb33efcb
+          path: .qa-backend
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .qa-backend/.bun-version
+      - name: Install isolated backend
+        working-directory: .qa-backend
+        run: bun install --frozen-lockfile
+      - name: Place and pay order in installed Windows app and capture real printer output
+        shell: pwsh
+        env:
+          NODE_ENV: test
+          CLIENT_ORIGIN: https://app.restora.live
+          SMTP_HOST: smtp.ci.invalid
+          SMTP_USER: ci@example.invalid
+          SMTP_PASS: ci-not-a-real-password
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $qa = Join-Path $env:RUNNER_TEMP 'installed-receipt-qa'
+          New-Item -ItemType Directory -Force $qa | Out-Null
+          $env:RESTORA_RECEIPT_QA_DIR = $qa
+          $env:RESTORA_E2E_PRINTER = 'Restora QA Installed PDF'
+          $pdf = Join-Path $qa 'installed-app-receipt.pdf'
+          $driver = 'Microsoft Print To PDF'
+          Start-Service Spooler
+          if (-not (Get-PrinterDriver -Name $driver -ErrorAction SilentlyContinue)) { Add-PrinterDriver -Name $driver }
+          Add-PrinterPort -Name $pdf
+          $backend = $null
+          $process = $null
+          try {
+            Add-Printer -Name $env:RESTORA_E2E_PRINTER -DriverName $driver -PortName $pdf
+            Copy-Item scripts/installed-receipt-backend.ts .qa-backend/qa-receipt.ts
+            $backend = Start-Process bun -ArgumentList 'qa-receipt.ts' -WorkingDirectory (Resolve-Path .qa-backend) -PassThru -RedirectStandardOutput (Join-Path $qa 'backend.log') -RedirectStandardError (Join-Path $qa 'backend-error.log')
+            $ready = $false
+            for ($i=0; $i -lt 120; $i++) {
+              try { if ((Invoke-WebRequest http://127.0.0.1:18764/qa-ready -TimeoutSec 2).Content -eq 'ready') { $ready=$true; break } } catch {}
+              if ($backend.HasExited) { throw 'Isolated backend exited' }
+              Start-Sleep -Seconds 1
+            }
+            if (-not $ready) { throw 'Isolated backend did not start' }
+            $binary = Join-Path $env:RUNNER_TEMP 'restora-pos-smoke/restora-pos.exe'
+            # CDP exists only in this disposable test launch, never the production app.
+            $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=18765 --remote-debugging-address=127.0.0.1'
+            $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'restora-receipt-webview'
+            $process = Start-Process $binary -PassThru
+            $connected = $false
+            for ($i=0; $i -lt 30; $i++) {
+              try { if ((Invoke-WebRequest http://127.0.0.1:18765/json/version -TimeoutSec 2).StatusCode -eq 200) { $connected=$true; break } } catch {}
+              Start-Sleep -Seconds 1
+            }
+            if (-not $connected) { throw 'Installed WebView2 CDP unavailable' }
+            node scripts/installed-receipt-qa.mjs
+            if ($LASTEXITCODE -ne 0) { throw 'Installed app order or print failed' }
+            for ($i=0; $i -lt 30; $i++) {
+              if ((Test-Path $pdf) -and @(Get-PrintJob -PrinterName $env:RESTORA_E2E_PRINTER).Count -eq 0) { break }
+              Start-Sleep -Seconds 1
+            }
+            if (-not (Test-Path $pdf)) { throw 'Windows did not deliver an actual PDF' }
+            python -m pip install opencv-python-headless
+            if ($LASTEXITCODE -ne 0) { throw 'QR verification dependency failed' }
+            python scripts/verify-installed-receipt.py $qa
+            if ($LASTEXITCODE -ne 0) { throw 'Printed receipt verification failed' }
+          } finally {
+            if ($process) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+            if ($backend) { Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue }
+            Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue
+            Remove-Item Env:WEBVIEW2_USER_DATA_FOLDER -ErrorAction SilentlyContinue
+            Remove-Printer -Name $env:RESTORA_E2E_PRINTER -ErrorAction SilentlyContinue
+            Remove-PrinterPort -Name $pdf -ErrorAction SilentlyContinue
+          }
+      - name: Upload installed app receipt evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: restora-installed-order-print-evidence
+          path: ${{ runner.temp }}/installed-receipt-qa
+          if-no-files-found: ignore
       - name: Reject agent libraries and TCP listeners in Tauri source
         shell: pwsh
         run: |
