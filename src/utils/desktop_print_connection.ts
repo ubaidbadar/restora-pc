@@ -8,6 +8,7 @@ import type PrintAgent from '../types/print_agent';
 import type Printer from '../types/printer';
 import type Order from '../types/order';
 import { getPrinterModes } from './printer_mode';
+import receiptLogo from './receipt_logo';
 
 export interface DesktopConnection {
   agentId: string;
@@ -95,7 +96,10 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
       // Keep retryable failures queued, and acknowledge only after native durable journal submission.
       // Retried jobs use the same key, printer and copy index after an acknowledgement loss.
       try {
-        await invoke('native_print', { request: { ...job, branchId: connection.branchId, printerModes: getPrinterModes() } });
+        const restaurant = useAuthStore.getState().me?.workplace?.restaurant;
+        const logoData = job.kind === 'receipt' ? await receiptLogo(job.header.logo ?? restaurant?.logo, restaurant?._id ?? '') : undefined;
+        if (!current()) break;
+        await invoke('native_print', { request: { ...job, branchId: connection.branchId, printerModes: getPrinterModes(), logoData } });
       } catch {
         continue;
       }

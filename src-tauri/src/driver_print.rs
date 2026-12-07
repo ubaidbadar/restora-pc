@@ -69,6 +69,59 @@ fn blocks(bytes: &[u8]) -> Result<Vec<Block>, String> {
     Ok(out)
 }
 
+fn required_paper_height(content: &[Block], columns: usize) -> i16 {
+    let printable_mm = if columns == 32 { 48.0 } else { 72.0 };
+    let cell = printable_mm / columns as f64;
+    let mut height = 8.0;
+    for block in content {
+        match block {
+            Block::Text(text, style) => {
+                let scale = usize::from(style.scale.max(1));
+                let count = text.len().div_ceil((columns / scale).max(1)).max(1);
+                height += count as f64 * (cell * 1.6 * scale as f64 * 1.3 + 0.2);
+            }
+            Block::Image { columns: row_bytes, rows, .. } => {
+                height += (*rows as f64) * cell / 12.0 + 2.5;
+                let _ = row_bytes;
+            }
+        }
+    }
+    (height * 10.0).ceil().clamp(300.0, 30000.0) as i16
+}
+
+#[cfg(windows)]
+fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16) -> Option<windows::Win32::Graphics::Gdi::HDC> {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::Graphics::Printing::{ClosePrinter, DocumentPropertiesW, OpenPrinterW, PRINTER_HANDLE};
+    use windows::core::{PCWSTR, w};
+    let mut handle = PRINTER_HANDLE::default();
+    unsafe { OpenPrinterW(printer, &mut handle, None) }.ok()?;
+    let dc = (|| {
+        let size = unsafe { DocumentPropertiesW(None, handle, printer, None, None, 0) };
+        if size < std::mem::size_of::<DEVMODEW>() as i32 || size > 1024 * 1024 { return None; }
+        let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+        let ptr = buffer.as_mut_ptr().cast::<DEVMODEW>();
+        // DM_OUT_BUFFER=2, DM_IN_BUFFER=8, IDOK=1. Private driver bytes remain intact.
+        if unsafe { DocumentPropertiesW(None, handle, printer, Some(ptr), None, 2) } != 1 { return None; }
+        unsafe {
+            (*ptr).dmFields = ((*ptr).dmFields | DM_PAPERSIZE | DM_PAPERWIDTH | DM_PAPERLENGTH | DM_ORIENTATION | DM_COPIES) & !DM_FORMNAME;
+            (*ptr).Anonymous1.Anonymous1.dmPaperSize = 0;
+            (*ptr).Anonymous1.Anonymous1.dmPaperWidth = width;
+            (*ptr).Anonymous1.Anonymous1.dmPaperLength = height;
+            (*ptr).Anonymous1.Anonymous1.dmOrientation = 1;
+            (*ptr).Anonymous1.Anonymous1.dmCopies = 1;
+            (*ptr).dmFormName = [0; 32];
+        }
+        let mut validated = vec![0u64; buffer.len()];
+        let out = validated.as_mut_ptr().cast::<DEVMODEW>();
+        if unsafe { DocumentPropertiesW(None, handle, printer, Some(out), Some(ptr), 10) } != 1 { return None; }
+        let dc = unsafe { CreateDCW(w!("WINSPOOL"), printer, PCWSTR::null(), Some(out)) };
+        if dc.is_invalid() { None } else { Some(dc) }
+    })();
+    let _ = unsafe { ClosePrinter(handle) };
+    dc
+}
+
 #[cfg(windows)]
 pub fn submit(printer: &str, bytes: &[u8], columns: usize) -> Result<(), String> {
     print(printer, bytes, columns, None)
@@ -92,7 +145,12 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
     }
     let name = HSTRING::from(printer);
     let output = output.map(HSTRING::from);
-    let dc = unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) };
+    let paper_width = if columns == 32 { 580 } else { 800 };
+    let paper_height = required_paper_height(&content, columns);
+    // The driver's validated job-specific DEVMODE avoids changing any global printer preferences.
+    // Some fixed-sheet drivers reject custom media; preserve working printing on those devices.
+    let dc = receipt_dc(&name, paper_width, paper_height)
+        .unwrap_or_else(|| unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) });
     if dc.is_invalid() {
         return Err("Cannot open the Windows printer driver".into());
     }
@@ -258,6 +316,16 @@ mod tests {
         assert_eq!(layout.len(), 2);
         assert!(matches!(&layout[0], Block::Text(text, style) if text == "Restora" && style.centered && style.bold && style.scale == 2));
         assert!(matches!(&layout[1], Block::Text(text, style) if text.ends_with("Rs 500") && !style.centered && !style.bold));
+    }
+
+    #[test]
+    fn paper_height_grows_with_content_instead_of_defaulting_to_letter() {
+        let mut p = crate::escpos::Escpos::new(48);
+        p.line("Restora");
+        let short = required_paper_height(&blocks(&p.bytes).unwrap(), 48);
+        for _ in 0..30 { p.line("Receipt item"); }
+        let long = required_paper_height(&blocks(&p.bytes).unwrap(), 48);
+        assert!(short < long && long < 2794);
     }
 
     #[test]

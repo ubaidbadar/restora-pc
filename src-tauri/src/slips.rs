@@ -26,6 +26,10 @@ pub struct Order {
     pub payment_method: Option<String>,
     #[serde(default)]
     pub payment_status: String,
+    #[serde(default)]
+    pub payment_pending_sync: bool,
+    #[serde(default)]
+    pub status: String,
     pub table_name: Option<String>,
     pub area: Option<String>,
     pub address: Option<String>,
@@ -185,12 +189,15 @@ fn details(item: &Item) -> String {
 }
 
 fn details_block(p: &mut Escpos, order: &Order, receipt: bool) {
-    p.line(&format!(
-        "Date  {}",
-        order.created_at.get(..16).unwrap_or("").replace('T', " ")
-    ));
+    let date = chrono::DateTime::parse_from_rfc3339(&order.created_at)
+        .ok()
+        .map(|date| date.with_timezone(&chrono::FixedOffset::east_opt(5 * 3600).expect("PKT offset")).format("%d %b %Y, %I:%M %p").to_string())
+        .unwrap_or_else(|| "Unavailable".to_string());
+    p.line(&format!("Date  {date}"));
     if let Some(customer) = &order.customer {
-        p.line(&format!("Customer  {}", customer.name));
+        for line in wrap(&format!("Customer  {}", customer.name), p.width) {
+            p.line(&line);
+        }
         if let (true, Some(phone)) = (receipt, &customer.phone) {
             p.line(&format!("Phone  {phone}"));
         }
@@ -201,7 +208,9 @@ fn details_block(p: &mut Escpos, order: &Order, receipt: bool) {
             .flatten()
             .collect();
         if !address.is_empty() {
-            p.line(&format!("Address  {}", address.join(", ")));
+            for line in wrap(&format!("Address  {}", address.join(", ")), p.width) {
+                p.line(&line);
+            }
         }
     }
     if let Some(rider) = &order.rider {
@@ -331,22 +340,33 @@ pub fn receipt(order: &Order, header: &Header, width: usize) -> Vec<u8> {
     .into_iter()
     .flatten()
     .collect();
-    if !tax_numbers.is_empty() {
-        p.line(&tax_numbers.join(" - "));
+    for number in tax_numbers {
+        for text in wrap(&number, width) { p.line(&text); }
     }
+    p.bold(true);
+    p.line(if order.payment_status == "unpaid" { "CUSTOMER BILL" } else { "INVOICE" });
+    p.bold(false);
     p.rule('-');
     p.align(Side::Left);
     p.bold(true);
-    p.pair(&format!("#{}", token(order)), &where_line(order));
+    for line in wrap(&format!("Order #{}", token(order)), width) { p.line(&line); }
+    for line in wrap(&where_line(order), width) { p.line(&line); }
     p.bold(false);
     details_block(&mut p, order, true);
     p.rule('-');
+    p.bold(true);
+    p.pair("ITEM / QTY", "AMOUNT");
+    p.bold(false);
 
     for item in &order.items {
-        p.pair(
-            &format!("{}x {}", item.qty, item.name),
-            &number(item.price * item.qty as f64),
-        );
+        let value = number(item.price * item.qty as f64);
+        let name = format!("{}x {}", item.qty, item.name);
+        let room = width.saturating_sub(value.len() + 1).max(1);
+        let lines = wrap(&name, room);
+        for (i, text) in lines.iter().enumerate() {
+            if i == 0 { p.pair(text, &value); } else { p.line(text); }
+        }
+        if item.qty > 1 { p.line(&format!("   {} @ {}", item.qty, rs(item.price))); }
         let extra = details(item);
         for text in wrap(&extra, width.saturating_sub(3)).iter().chain(
             &item
@@ -375,11 +395,23 @@ pub fn receipt(order: &Order, header: &Header, width: usize) -> Vec<u8> {
         p.pair("Delivery", &rs(order.delivery_fee));
     }
     p.bold(true);
-    p.size(2);
-    p.pair("Total", &rs(order.total));
+    let total = rs(order.total);
+    if total.len() + 6 <= width / 2 { p.size(2); }
+    p.pair("Total", &total);
     p.size(1);
     p.bold(false);
-    if order.payment_status == "paid" {
+    if order.status == "cancelled" || order.cancellation.is_some() {
+        p.align(Side::Center);
+        p.bold(true);
+        p.line("*** CANCELLED ***");
+        p.bold(false);
+    }
+    if order.payment_pending_sync {
+        p.align(Side::Center);
+        p.bold(true);
+        p.line("PAYMENT AWAITING SYNC");
+        p.bold(false);
+    } else if order.payment_status == "paid" {
         p.align(Side::Center);
         p.bold(true);
         p.line(&format!(
@@ -390,6 +422,12 @@ pub fn receipt(order: &Order, header: &Header, width: usize) -> Vec<u8> {
                 .map(|m| format!(" ({})", m.to_uppercase()))
                 .unwrap_or_default()
         ));
+        p.bold(false);
+    }
+    if !order.payment_pending_sync && order.payment_status != "paid" {
+        p.align(Side::Center);
+        p.bold(true);
+        p.line(if order.payment_status == "khata" { "ON ACCOUNT (KHATA)" } else { "UNPAID" });
         p.bold(false);
     }
     p.align(Side::Center);
@@ -404,7 +442,7 @@ pub fn receipt(order: &Order, header: &Header, width: usize) -> Vec<u8> {
         p.line(&text);
     }
     if let Some(name) = &order.taken_by {
-        p.line(&format!("Served by {name}"));
+        for line in wrap(&format!("Served by {name}"), width) { p.line(&line); }
     }
     p.cut();
     p.bytes
