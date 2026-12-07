@@ -24,9 +24,15 @@ root = Path(sys.argv[1])
 for width in (32, 48):
     native = Image.open(root / f"receipt-{width}.png").convert("L")
     web = Image.open(root / f"web-{width}.png")
-    # A real, visibly dark logo occupies the top centre of the receipt.
-    logo = native.crop((native.width // 4, 25, native.width * 3 // 4, 170))
-    assert ImageStat.Stat(logo).mean[0] < 235, f"{width}: missing receipt logo"
+    assert native.width >= (700 if width == 32 else 1050), f"{width}: artwork is not high resolution"
+    remote = Image.open(root / f"remote-logo-{width}.png").convert("L")
+    no_logo = Image.open(root / f"no-logo-{width}.png").convert("L")
+    assert native.size == remote.size, "Downloaded logo changed receipt layout"
+    assert native.height > no_logo.height + native.width * 0.15, "Logo not given space in actual artwork"
+    # The test's square logo is the first object, not the restaurant text below it.
+    logo = remote.crop((remote.width * 3 // 8, int(remote.width * 0.06), remote.width * 5 // 8, int(remote.width * 0.29)))
+    assert ImageStat.Stat(logo).mean[0] < 235, f"{width}: downloaded logo missing"
+    compare(native, remote, f"{width}-column data/remote logo")
     compare(native, web, f"{width}-column native/browser")
 if len(sys.argv) > 2:
     import fitz

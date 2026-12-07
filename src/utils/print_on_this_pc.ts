@@ -28,7 +28,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     const receipt = workplace?.settings.receipt;
     const header = {
       restaurant: workplace?.restaurant.name ?? '',
-      logo: workplace?.restaurant.logo ?? workplace?.settings.logo,
+      logo: workplace?.restaurant.logo,
       branch: branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined,
       phone: branch?.phone,
       ntn: receipt?.ntn,

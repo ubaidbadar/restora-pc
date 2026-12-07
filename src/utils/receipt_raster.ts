@@ -70,13 +70,14 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
     sheet.appendChild(styles);
     for (const child of Array.from(doc.body.childNodes)) sheet.appendChild(child.cloneNode(true));
     const markup = new XMLSerializer().serializeToString(sheet);
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><foreignObject width="100%" height="100%">' + markup + '</foreignObject></svg>';
-    const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
-    const canvas = document.createElement('canvas');
-    // Supersample before the native printer resizes exactly once to its dot grid.
+    // Render the SVG at its actual high-resolution intrinsic dimensions, not
+    // a low-resolution image enlarged after it was decoded.
     const scale = Math.min(4, Math.sqrt(12_000_000 / (w * h)), 20_000 / h);
+    const canvas = document.createElement('canvas');
     canvas.width = Math.floor(w * scale);
     canvas.height = Math.floor(h * scale);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + canvas.width + '" height="' + canvas.height + '" viewBox="0 0 ' + w + ' ' + h + '"><foreignObject width="100%" height="100%">' + markup + '</foreignObject></svg>';
+    const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Cannot render receipt');
     ctx.fillStyle = '#fff';

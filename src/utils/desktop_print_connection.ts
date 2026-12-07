@@ -104,7 +104,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
         const get = (key: string, fallback?: string) => typeof job.header[key] === 'string' ? job.header[key] as string : fallback;
         const header: ReceiptHeader = {
           restaurant: get('restaurant', restaurant?.name),
-          logo: get('logo', restaurant?.logo ?? workplace?.settings.logo),
+          logo: get('logo', restaurant?.logo),
           branch: get('branch', branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined),
           phone: get('phone', branch?.phone),
           ntn: get('ntn', workplace?.settings.receipt?.ntn),

@@ -39,10 +39,10 @@ const STYLES = `
   .totals .line span:first-child { color: #000; }
   .grand { margin-top: 1.5mm; padding-top: 1.5mm; border-top: 2px solid #000; font-size: 16px; font-weight: 700; }
   .totals { position: relative; isolation: isolate; }
-  /* A rubber stamp behind the totals, only once the order is paid. */
+  /* A separate high-contrast paid mark never obscures the totals. */
   .stamp { display: table; margin: 2mm auto 0; padding: 0.5mm 3mm; border: 2px solid #000; border-radius: 1mm; text-align: center; text-transform: uppercase; white-space: nowrap; }
   .totals > .line { position: relative; z-index: 1; }
-   .stamp b { display: block; font-size: 16px; line-height: 1.1; letter-spacing: 0.12em; }
+  .stamp b { display: block; font-size: 16px; line-height: 1.1; letter-spacing: 0.12em; }
   .stamp span { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; }
   .footer { margin-top: 3mm; }
   .footer p + p { margin-top: 1mm; }
@@ -79,7 +79,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
 
   const receiptHeader = override ?? {
     restaurant: workplace?.restaurant.name,
-    logo: workplace?.restaurant.logo ?? settings?.logo,
+    logo: workplace?.restaurant.logo,
     branch: branch ? join([branch.name, branch.address, branch.area, branch.city], ', ') : undefined,
     phone: branch?.phone,
     ntn: receipt.ntn,

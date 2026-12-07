@@ -41,15 +41,23 @@ try {
       const logo = canvas.toDataURL('image/png');
       const header = { restaurant: 'Tandoor House', branch: 'Main branch', logo };
       const png = await renderReceiptPng(order, width, header);
+      // Exercise the actual production remote-logo path, with encoded downloaded
+      // bytes, rather than only the data-URL fixture.
+      const bytes = Array.from(Uint8Array.from(atob(logo.split(',')[1]), c => c.charCodeAt(0)));
+      const remote = await renderReceiptPng(order, width, { ...header, logo: 'https://pub-test.r2.dev/r_qa/logos/logo.png' }, bytes);
+      const missing = await renderReceiptPng(order, width, { ...header, logo: undefined });
+      if (remote.length < 1000 || missing.length < 1000) throw Error('Logo receipt rendering failed');
       const html = buildPrintHtml(order, 'receipt', width, header);
       const doc = new DOMParser().parseFromString(html, 'text/html');
       if (doc.querySelectorAll('th').length !== 4 || !doc.querySelector('.stamp') || !doc.querySelector('.logo') ||
           !doc.querySelector('.verification svg') || !doc.querySelector('.grand').textContent.includes('2,071') || !doc.body.textContent.includes('Printed')) {
         throw new Error('Receipt template lost required invoice content');
       }
-      return { png, html };
+      return { png, html, remote, missing };
     }, { order, width });
     await writeFile(join(out, 'receipt-' + width + '.png'), Buffer.from(result.png));
+    await writeFile(join(out, 'remote-logo-' + width + '.png'), Buffer.from(result.remote));
+    await writeFile(join(out, 'no-logo-' + width + '.png'), Buffer.from(result.missing));
     const reference = await browser.newPage({ viewport: { width: 303, height: 1200 }, deviceScaleFactor: 2 });
     await reference.setContent(result.html);
     await reference.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images, image => image.decode())); });
