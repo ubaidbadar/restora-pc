@@ -463,3 +463,153 @@ mod tests {
         print(&printer, &p.bytes, 48, Some(&output)).unwrap();
     }
 }
+
+pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
+    if png.is_empty() || png.len() > 2 * 1024 * 1024 {
+        return Err("Invalid receipt image size".into());
+    }
+    let reader = image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
+    let (w, h) = reader.into_dimensions().map_err(|e| e.to_string())?;
+    if !(180..=800).contains(&w) || !(1..=20_000).contains(&h) || u64::from(w) * u64::from(h) > 12_000_000 {
+        return Err("Invalid receipt artwork dimensions".into());
+    }
+    let rgba = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .map_err(|e| e.to_string())?.into_rgba8();
+    Ok(image::RgbImage::from_fn(w, h, |x, y| {
+        let [r, g, b, a] = rgba.get_pixel(x, y).0.map(u32::from);
+        let composite = |v| ((v * a + 255 * (255 - a)) / 255) as u8;
+        image::Rgb([composite(r), composite(g), composite(b)])
+    }))
+}
+
+pub fn raw_receipt(image: &image::RgbImage, columns: usize) -> Result<Vec<u8>, String> {
+    if !matches!(columns, 32 | 48) || image.width() == 0 || image.height() == 0 { return Err("Invalid RAW receipt dimensions".into()); }
+    let w = (columns * 12) as u32;
+    let h = ((u64::from(image.height()) * u64::from(w)) / u64::from(image.width())).max(1) as u32;
+    if u64::from(w) * u64::from(h) / 8 > 1_900_000 { return Err("Receipt too long for RAW printing".into()); }
+    let scaled = image::imageops::resize(image, w, h, image::imageops::FilterType::Triangle);
+    let stride = w as usize / 8;
+    let mut bytes = vec![0x1b, b'@', 0x1b, b'a', 1];
+    let matrix = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    for start in (0..h).step_by(256) {
+        let rows = (h - start).min(256);
+        bytes.extend([0x1d, b'v', b'0', 0, stride as u8, 0, rows as u8, (rows >> 8) as u8]);
+        for y in start..start + rows {
+            for x in (0..w).step_by(8) {
+                let mut bits = 0u8;
+                for shift in 0..8 {
+                    let [r, g, b] = scaled.get_pixel(x + shift, y).0.map(u32::from);
+                    let grey = (r * 299 + g * 587 + b * 114) / 1000;
+                    if grey < matrix[(y % 4) as usize][((x + shift) % 4) as usize] * 16 + 8 {
+                        bits |= 0x80 >> shift;
+                    }
+                }
+                bytes.push(bits);
+            }
+        }
+    }
+    bytes.extend([b'\n', b'\n', 0x1d, b'V', 0]);
+    Ok(bytes)
+}
+
+#[cfg(not(windows))]
+pub fn submit_receipt(_printer: &str, _image: &image::RgbImage, _columns: usize) -> Result<(), String> {
+    Err("Windows driver printing requires Windows".into())
+}
+
+#[cfg(windows)]
+pub fn submit_receipt(printer: &str, image: &image::RgbImage, columns: usize) -> Result<(), String> {
+    print_receipt(printer, image, columns, None)
+}
+
+#[cfg(windows)]
+fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output: Option<&str>) -> Result<(), String> {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::Storage::Xps::{AbortDoc, DOCINFOW, EndDoc, EndPage, StartDocW, StartPage};
+    use windows::core::{HSTRING, PCWSTR, w};
+
+    let name = HSTRING::from(printer);
+    let output = output.map(HSTRING::from);
+    let content_mm = if columns == 32 { 48.0 } else { 72.0 };
+    let paper_width = if columns == 32 { 580 } else { 800 };
+    let height_mm = content_mm * f64::from(image.height()) / f64::from(image.width());
+    let paper_height = ((height_mm + 4.0) * 10.0).ceil().clamp(300.0, 30000.0) as i16;
+    let dc = receipt_dc(&name, paper_width, paper_height)
+        .unwrap_or_else(|| unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) });
+    if dc.is_invalid() { return Err("Cannot open Windows printer driver".into()); }
+    let result = (|| {
+        let dx = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
+        let dy = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSY) };
+        let page_w = unsafe { GetDeviceCaps(Some(dc), HORZRES) };
+        let page_h = unsafe { GetDeviceCaps(Some(dc), VERTRES) };
+        if dx <= 0 || dy <= 0 || page_w <= 0 || page_h <= 0 { return Err("Invalid printer paper settings".into()); }
+        let width = ((f64::from(dx) * content_mm / 25.4).round() as i32).min(page_w);
+        let height = (f64::from(width) * f64::from(image.height()) / f64::from(image.width()) * f64::from(dy) / f64::from(dx)).ceil() as i32;
+        let top = (dy / 25).max(1);
+        if width <= 0 || height <= 0 || height + top > page_h {
+            return Err("Receipt does not fit the selected driver paper; choose a longer receipt form".into());
+        }
+        let mut pixels = Vec::with_capacity(image.as_raw().len() / 3 * 4);
+        for pixel in image.pixels() {
+            let [r, g, b] = pixel.0;
+            pixels.extend([b, g, r, 0]);
+        }
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: image.width() as i32,
+                biHeight: -(image.height() as i32),
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let document = DOCINFOW {
+            cbSize: std::mem::size_of::<DOCINFOW>() as i32,
+            lpszDocName: w!("Restora POS receipt"),
+            lpszOutput: output.as_ref().map_or(PCWSTR::null(), |value| PCWSTR(value.as_ptr())),
+            ..Default::default()
+        };
+        if unsafe { StartDocW(dc, &document) } <= 0 { return Err("Windows could not start receipt printing".into()); }
+        let draw = (|| {
+            if unsafe { StartPage(dc) } <= 0 { return Err("Windows could not begin receipt page".into()); }
+            let copied = unsafe {
+                StretchDIBits(dc, (page_w - width) / 2, top, width, height,
+                    0, 0, image.width() as i32, image.height() as i32,
+                    Some(pixels.as_ptr().cast()), &info, DIB_RGB_COLORS, SRCCOPY)
+            };
+            if copied <= 0 { return Err("Windows could not render receipt artwork".into()); }
+            if unsafe { EndPage(dc) } <= 0 || unsafe { EndDoc(dc) } <= 0 { return Err("Windows could not complete receipt".into()); }
+            Ok(())
+        })();
+        if draw.is_err() { let _ = unsafe { AbortDoc(dc) }; }
+        draw
+    })();
+    let _ = unsafe { DeleteDC(dc) };
+    result
+}
+
+#[cfg(test)]
+mod receipt_artwork_tests {
+    use super::*;
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires the browser artwork and Microsoft Print to PDF"]
+    fn windows_driver_prints_shared_artwork() {
+        let printer = std::env::var("RESTORA_TEST_PDF_PRINTER").unwrap();
+        let output = std::env::var("RESTORA_TEST_PDF_OUTPUT").unwrap();
+        let png = std::fs::read(std::env::var("RESTORA_TEST_RECEIPT_PNG").unwrap()).unwrap();
+        let image = decode_receipt(&png).unwrap();
+        print_receipt(&printer, &image, 48, Some(&output)).unwrap();
+    }
+    #[test]
+    fn rejects_bad_png_and_preserves_dark_raster_pixels() {
+        assert!(decode_receipt(b"not a png").is_err());
+        let image = image::RgbImage::from_pixel(384, 16, image::Rgb([0, 0, 0]));
+        let raw = raw_receipt(&image, 32).unwrap();
+        assert_eq!(&raw[5..13], &[0x1d, b'v', b'0', 0, 48, 0, 16, 0]);
+        assert!(raw[13..13 + 48 * 16].iter().all(|b| *b == 0xff));
+    }
+}

@@ -34,6 +34,8 @@ pub struct PrintRequest {
     #[serde(default)]
     logo_data: Option<Vec<u8>>,
     #[serde(default)]
+    receipt_png: Option<Vec<u8>>,
+    #[serde(default)]
     width: Option<usize>,
     #[serde(default)]
     copies: Option<u32>,
@@ -104,12 +106,19 @@ impl PrintState {
         header.logo_file = request
             .logo_data
             .filter(|data| data.len() <= 2 * 1024 * 1024);
-        let bytes = if mode == "raw" {
+        let receipt = match request.receipt_png.as_deref() {
+            Some(png) if request.kind == "receipt" => Some(crate::driver_print::decode_receipt(png)?),
+            Some(_) => return Err("Receipt artwork is only valid for customer receipts".into()),
+            None => None,
+        };
+        let bytes = if let Some(image) = &receipt {
+            Some(if mode == "raw" { crate::driver_print::raw_receipt(image, width)? } else { Vec::new() })
+        } else if mode == "raw" {
             slips::render(&request.kind, &request.order, &header, width)
         } else {
             slips::render_driver(&request.kind, &request.order, &header, width)
         }.ok_or("Unsupported print job")?;
-        if bytes.len() > 500_000 {
+        if bytes.len() > 2_000_000 {
             return Err("Print job is too large".into());
         }
 
@@ -143,6 +152,8 @@ impl PrintState {
             check_printer_status(&printer)?;
             if mode == "raw" {
                 submit_raw(&printer, &bytes)?;
+            } else if let Some(image) = &receipt {
+                crate::driver_print::submit_receipt(&printer, image, width)?;
             } else {
                 crate::driver_print::submit(&printer, &bytes, width)?;
             }
