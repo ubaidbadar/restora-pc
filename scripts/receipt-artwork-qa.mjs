@@ -76,6 +76,13 @@ try {
         const stamp = d.querySelector('.stamp');
         if (logoBounds.right > nameBounds.left || logoBounds.top - bounds.top > 12) throw Error('Logo header is not compact');
         if (d.defaultView.getComputedStyle(stamp).position !== 'absolute') throw Error('Paid stamp is not absolute');
+        const stampBounds = stamp.getBoundingClientRect();
+        const rows = d.querySelectorAll('.totals-breakdown .line');
+        for (const row of rows) {
+          const label = row.firstElementChild.getBoundingClientRect();
+          const value = row.lastElementChild.getBoundingClientRect();
+          if (label.right > stampBounds.left + 1 || value.left < stampBounds.right - 1) throw Error('Stamp overlaps totals lane');
+        }
         const totalHeight = bounds.height;
         stamp.remove();
         if (Math.abs(d.body.getBoundingClientRect().height - totalHeight) > .1) throw Error('Paid stamp increased receipt height');
