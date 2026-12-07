@@ -10,6 +10,7 @@ struct Style {
 #[derive(Debug, PartialEq)]
 enum Block {
     Text(String, Style),
+    PaidStamp(u8),
     Image { columns: usize, rows: usize, bits: Vec<u8> },
 }
 
@@ -35,6 +36,12 @@ fn blocks(bytes: &[u8]) -> Result<Vec<Block>, String> {
                     (0x1b, b'E') => style.bold = command[1] != 0,
                     (0x1d, b'B') => style.inverted = command[1] != 0,
                     (0x1d, b'!') => style.scale = ((command[1] & 0x0f) + 1).clamp(1, 4),
+                    (0x1d, b'~') => {
+                        if crate::slips::stamp_method(command[1]).is_none() {
+                            return Err("Invalid receipt payment stamp".into());
+                        }
+                        out.push(Block::PaidStamp(command[1]));
+                    }
                     (0x1d, b'V') => break,
                     (0x1d, b'v') => {
                         let head = bytes.get(i..i + 8).ok_or("Truncated receipt image")?;
@@ -69,6 +76,60 @@ fn blocks(bytes: &[u8]) -> Result<Vec<Block>, String> {
     Ok(out)
 }
 
+fn required_paper_height(content: &[Block], columns: usize) -> i16 {
+    let printable_mm = if columns == 32 { 48.0 } else { 72.0 };
+    let cell = printable_mm / columns as f64;
+    let mut height = 8.0;
+    for block in content {
+        match block {
+            Block::PaidStamp(_) => {},
+            Block::Text(text, style) => {
+                let scale = usize::from(style.scale.max(1));
+                let count = text.len().div_ceil((columns / scale).max(1)).max(1);
+                height += count as f64 * (cell * 1.6 * scale as f64 * 1.3 + 0.2);
+            }
+            Block::Image { columns: row_bytes, rows, .. } => {
+                height += (*rows as f64) * cell / 12.0 + 2.5;
+                let _ = row_bytes;
+            }
+        }
+    }
+    (height * 10.0).ceil().clamp(300.0, 30000.0) as i16
+}
+
+#[cfg(windows)]
+fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16) -> Option<windows::Win32::Graphics::Gdi::HDC> {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::Win32::Graphics::Printing::{ClosePrinter, DocumentPropertiesW, OpenPrinterW, PRINTER_HANDLE};
+    use windows::core::{PCWSTR, w};
+    let mut handle = PRINTER_HANDLE::default();
+    unsafe { OpenPrinterW(printer, &mut handle, None) }.ok()?;
+    let dc = (|| {
+        let size = unsafe { DocumentPropertiesW(None, handle, printer, None, None, 0) };
+        if size < std::mem::size_of::<DEVMODEW>() as i32 || size > 1024 * 1024 { return None; }
+        let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
+        let ptr = buffer.as_mut_ptr().cast::<DEVMODEW>();
+        // DM_OUT_BUFFER=2, DM_IN_BUFFER=8, IDOK=1. Private driver bytes remain intact.
+        if unsafe { DocumentPropertiesW(None, handle, printer, Some(ptr), None, 2) } != 1 { return None; }
+        unsafe {
+            (*ptr).dmFields = ((*ptr).dmFields | DM_PAPERSIZE | DM_PAPERWIDTH | DM_PAPERLENGTH | DM_ORIENTATION | DM_COPIES) & !DM_FORMNAME;
+            (*ptr).Anonymous1.Anonymous1.dmPaperSize = 0;
+            (*ptr).Anonymous1.Anonymous1.dmPaperWidth = width;
+            (*ptr).Anonymous1.Anonymous1.dmPaperLength = height;
+            (*ptr).Anonymous1.Anonymous1.dmOrientation = 1;
+            (*ptr).Anonymous1.Anonymous1.dmCopies = 1;
+            (*ptr).dmFormName = [0; 32];
+        }
+        let mut validated = vec![0u64; buffer.len()];
+        let out = validated.as_mut_ptr().cast::<DEVMODEW>();
+        if unsafe { DocumentPropertiesW(None, handle, printer, Some(out), Some(ptr), 10) } != 1 { return None; }
+        let dc = unsafe { CreateDCW(w!("WINSPOOL"), printer, PCWSTR::null(), Some(out)) };
+        if dc.is_invalid() { None } else { Some(dc) }
+    })();
+    let _ = unsafe { ClosePrinter(handle) };
+    dc
+}
+
 #[cfg(windows)]
 pub fn submit(printer: &str, bytes: &[u8], columns: usize) -> Result<(), String> {
     print(printer, bytes, columns, None)
@@ -77,6 +138,78 @@ pub fn submit(printer: &str, bytes: &[u8], columns: usize) -> Result<(), String>
 #[cfg(not(windows))]
 pub fn submit(_printer: &str, _bytes: &[u8], _columns: usize) -> Result<(), String> {
     Err("Windows driver printing requires Windows".into())
+}
+
+/// Draw the double-bordered rubber stamp in the unused middle of the totals.
+/// No new row, page height, background fill or change to the current text cursor.
+#[cfg(windows)]
+fn draw_paid_stamp(
+    dc: windows::Win32::Graphics::Gdi::HDC,
+    center: (i32, i32),
+    available: (i32, i32),
+    method: &str,
+) -> Result<(), String> {
+    use windows::Win32::Foundation::{COLORREF, POINT};
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::core::w;
+    let (cx, cy) = center;
+    let (width, height) = available;
+    // In physical units the 12-degree rotated rectangle fits the allotted area.
+    let angle = 12.0_f64.to_radians();
+    let (sin, cos) = angle.sin_cos();
+    let half_w = (f64::from(width) * 0.43).min(f64::from(height) * 1.5);
+    let half_h = ((f64::from(height) * 0.48 - half_w * sin) / cos)
+        .min(f64::from(height) * 0.36).max(1.0);
+    let point = |x: f64, y: f64| POINT {
+        x: cx + (x * cos + y * sin).round() as i32,
+        y: cy + (-x * sin + y * cos).round() as i32,
+    };
+    let saved = unsafe { SaveDC(dc) };
+    if saved == 0 { return Err("Cannot save Windows stamp drawing state".into()); }
+    let color = COLORREF(0xa0a0a0);
+    let pen = unsafe { CreatePen(PS_SOLID, (height / 30).max(1), color) };
+    if pen.is_invalid() {
+        let _ = unsafe { RestoreDC(dc, saved) };
+        return Err("Cannot create payment stamp border".into());
+    }
+    let result = (|| {
+        let old = unsafe { SelectObject(dc, HGDIOBJ(pen.0)) };
+        if old.is_invalid() { return Err("Cannot select payment stamp border".into()); }
+        for inset in [0.0, half_h * 0.14] {
+            let x = half_w - inset;
+            let y = half_h - inset;
+            let border = [point(-x,-y), point(x,-y), point(x,y), point(-x,y), point(-x,-y)];
+            if !unsafe { Polyline(dc, &border) }.as_bool() { return Err("Cannot draw payment stamp border".into()); }
+        }
+        let _ = unsafe { SetBkMode(dc, TRANSPARENT) };
+        let _ = unsafe { SetTextColor(dc, color) };
+        let lines = if method.is_empty() { vec![("PAID", 0.0, 1.0)] } else { vec![("PAID", -0.32, 0.9), (method, 0.42, 0.52)] };
+        for (text, offset, size) in lines {
+            let font_height = (half_h * size).max(1.0) as i32;
+            let cell_width = ((half_w * 1.4 / text.len() as f64).min(f64::from(font_height) * 0.85)).max(1.0) as i32;
+            let font = unsafe {
+                CreateFontW(-font_height, cell_width, 120, 120, 700, 0, 0, 0,
+                    DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, 0, w!("Courier New"))
+            };
+            if font.is_invalid() { return Err("Cannot create payment stamp text".into()); }
+            let object = HGDIOBJ(font.0);
+            let old = unsafe { SelectObject(dc, object) };
+            if old.is_invalid() {
+                let _ = unsafe { DeleteObject(object) };
+                return Err("Cannot select payment stamp text".into());
+            }
+            let wide: Vec<u16> = text.encode_utf16().collect();
+            let start = point(-f64::from(cell_width * text.len() as i32) / 2.0, half_h * offset - f64::from(font_height) / 2.0);
+            let drawn = unsafe { TextOutW(dc, start.x, start.y, &wide) }.as_bool();
+            let _ = unsafe { SelectObject(dc, old) };
+            let _ = unsafe { DeleteObject(object) };
+            if !drawn { return Err("Cannot draw payment stamp text".into()); }
+        }
+        Ok(())
+    })();
+    let _ = unsafe { RestoreDC(dc, saved) };
+    let _ = unsafe { DeleteObject(HGDIOBJ(pen.0)) };
+    result
 }
 
 #[cfg(windows)]
@@ -92,7 +225,12 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
     }
     let name = HSTRING::from(printer);
     let output = output.map(HSTRING::from);
-    let dc = unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) };
+    let paper_width = if columns == 32 { 580 } else { 800 };
+    let paper_height = required_paper_height(&content, columns);
+    // The driver's validated job-specific DEVMODE avoids changing any global printer preferences.
+    // Some fixed-sheet drivers reject custom media; preserve working printing on those devices.
+    let dc = receipt_dc(&name, paper_width, paper_height)
+        .unwrap_or_else(|| unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) });
     if dc.is_invalid() {
         return Err("Cannot open the Windows printer driver".into());
     }
@@ -136,8 +274,27 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
                 }
                 Ok(())
             };
-            for block in content {
+            let mut remaining = content.into_iter();
+            while let Some(block) = remaining.next() {
                 match block {
+                    Block::PaidStamp(code) => {
+                        let method = crate::slips::stamp_method(code).ok_or("Invalid receipt payment stamp")?;
+                        let line_height = font_height * 13 / 10 + 1;
+                        // Measure the actual totals through the grand total. The stamp
+                        // is drawn first, then black amounts over it, without advancing y.
+                        let mut totals_height = 0;
+                        for next in remaining.as_slice() {
+                            if let Block::Text(text, style) = next {
+                                let scale = usize::from(style.scale.max(1));
+                                let count = text.len().div_ceil((columns / scale).max(1)).max(1);
+                                totals_height += count as i32 * (font_height * scale as i32 * 13 / 10 + 1);
+                                if text.starts_with("Total ") { break; }
+                            }
+                        }
+                        let available_h = totals_height.max(line_height * 2).min(page_h - 2 * margin);
+                        next_page(&mut y, available_h)?;
+                        draw_paid_stamp(dc, (left + width / 2, y + available_h / 2), (width / 2, available_h), method)?;
+                    }
                     Block::Text(text, style) => {
                         let scale = i32::from(style.scale.max(1));
                         let height = font_height * scale * 13 / 10 + 1;
@@ -261,6 +418,25 @@ mod tests {
     }
 
     #[test]
+    fn stamp_is_a_zero_height_drawing_command() {
+        let normal = blocks(b"Subtotal\nTax\nTotal\n").unwrap();
+        let marked = blocks(b"\x1d~\x01Subtotal\nTax\nTotal\n").unwrap();
+        assert!(matches!(marked[0], Block::PaidStamp(1)));
+        assert_eq!(required_paper_height(&normal, 48), required_paper_height(&marked, 48));
+        assert!(blocks(b"\x1d~\xff").is_err());
+    }
+
+    #[test]
+    fn paper_height_grows_with_content_instead_of_defaulting_to_letter() {
+        let mut p = crate::escpos::Escpos::new(48);
+        p.line("Restora");
+        let short = required_paper_height(&blocks(&p.bytes).unwrap(), 48);
+        for _ in 0..30 { p.line("Receipt item"); }
+        let long = required_paper_height(&blocks(&p.bytes).unwrap(), 48);
+        assert!(short < long && long < 2794);
+    }
+
+    #[test]
     fn keeps_raster_logo_as_a_separate_block() {
         let bytes = [0x1d, b'v', b'0', 0, 1, 0, 1, 0, 0xff, b'A', b'\n'];
         assert!(matches!(&blocks(&bytes).unwrap()[0], Block::Image { columns: 1, rows: 1, bits } if bits == &[0xff]));
@@ -279,6 +455,9 @@ mod tests {
         p.line("Restora QA");
         p.bold(false);
         p.line("QA Karahi");
+        p.bytes.extend([0x1d, b'~', 1]);
+        p.pair("Subtotal", "Rs 500");
+        p.pair("Tax", "Rs 0");
         p.pair("Total", "Rs 500");
         p.cut();
         print(&printer, &p.bytes, 48, Some(&output)).unwrap();

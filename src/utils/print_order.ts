@@ -39,7 +39,8 @@ const STYLES = `
   .grand { margin-top: 1.5mm; padding-top: 1.5mm; border-top: 2px solid #000; font-size: 16px; font-weight: 700; }
   .totals { position: relative; isolation: isolate; }
   /* A rubber stamp behind the totals, only once the order is paid. */
-  .stamp { position: absolute; top: 50%; left: 50%; z-index: -1; padding: 1mm 4mm; border: 3px double #000; border-radius: 2mm; opacity: 0.22; transform: translate(-50%, -50%) rotate(-14deg); text-align: center; text-transform: uppercase; white-space: nowrap; }
+  .stamp { position: absolute; top: 50%; left: 50%; z-index: 0; pointer-events: none; padding: 0.8mm 3mm; border: 3px double #000; border-radius: 1.5mm; opacity: 0.28; transform: translate(-50%, -50%) rotate(-12deg); text-align: center; text-transform: uppercase; white-space: nowrap; }
+  .totals > .line { position: relative; z-index: 1; }
   .stamp b { display: block; font-size: 30px; line-height: 1.1; letter-spacing: 0.12em; }
   .stamp span { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; }
   .footer { margin-top: 3mm; }
@@ -94,7 +95,7 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
     .join('');
   const columns = isReceipt ? '<th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th>' : '<th class="qty">Qty</th><th>Item</th>';
 
-  const stamp = order.paymentStatus === 'paid' ? `<div class="stamp" aria-hidden="true"><b>Paid</b>${order.paymentMethod ? `<span>${PAYMENT_LABELS[order.paymentMethod]}</span>` : ''}</div>` : '';
+  const stamp = order.paymentStatus === 'paid' && !order.paymentPendingSync && order.status !== 'cancelled' && !order.cancellation ? `<div class="stamp"><b>Paid</b>${order.paymentMethod ? `<span>${PAYMENT_LABELS[order.paymentMethod]}</span>` : ''}</div>` : '';
   const printed = new Date().toISOString();
   const totals = isReceipt
     ? `<hr class="rule">
@@ -106,6 +107,7 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
         ${order.deliveryFee ? line('Delivery', formatRs(order.deliveryFee)) : ''}
         ${order.serviceCharge ? line('Service charge', formatRs(order.serviceCharge)) : ''}
         ${line('Total', formatRs(order.total), 'grand')}
+        ${!stamp ? `<p class="center">${order.status === 'cancelled' || order.cancellation ? 'CANCELLED · ' : ''}${order.paymentPendingSync ? 'PAYMENT AWAITING SYNC' : order.paymentStatus === 'paid' ? 'PREVIOUSLY PAID' : order.paymentStatus === 'khata' ? 'ON ACCOUNT (KHATA)' : 'UNPAID'}</p>` : ''}
       </div>
       <div class="footer center">
         <p>${escape(receipt.footer || 'Thank you! Please come again.')}</p>
@@ -117,7 +119,7 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
     <body class="${kind}">
       <div class="head center">${header.filter(Boolean).join('')}</div>
       <hr class="rule">
-      <div class="token"><b>#${order.dailyToken}</b><span>${escape(where)}</span></div>
+      <div class="token"><b>#${escape(String(order.dailyToken))}</b><span>${escape(where)}</span></div>
       ${details}
       <hr class="rule">
       <table><thead><tr>${columns}</tr></thead><tbody>${rows}</tbody></table>
@@ -127,7 +129,7 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
   // A hidden frame rather than a new window: no pop-up blocker, and it works in the installed app.
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
-  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:80mm;height:1px;border:0;visibility:hidden';
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
   doc.open();
@@ -146,7 +148,7 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
   void Promise.all(images).then(() => {
     // The page is exactly as long as the slip: a roll printer then cuts right after it, and "Save as PDF" has no blank page.
     // (A length must be given here: "size: 80mm auto" is not valid CSS, so browsers drop it and fall back to A4.)
-    const heightMm = Math.ceil((doc.documentElement.scrollHeight * 25.4) / 96);
+    const heightMm = Math.ceil((doc.body.getBoundingClientRect().height * 25.4) / 96) + 1;
     const page = doc.createElement('style');
     page.textContent = `@page { size: 80mm ${heightMm}mm; margin: 0; }`;
     doc.head.appendChild(page);

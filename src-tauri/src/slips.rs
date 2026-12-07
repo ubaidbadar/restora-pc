@@ -26,6 +26,10 @@ pub struct Order {
     pub payment_method: Option<String>,
     #[serde(default)]
     pub payment_status: String,
+    #[serde(default)]
+    pub payment_pending_sync: bool,
+    #[serde(default)]
+    pub status: String,
     pub table_name: Option<String>,
     pub area: Option<String>,
     pub address: Option<String>,
@@ -185,12 +189,15 @@ fn details(item: &Item) -> String {
 }
 
 fn details_block(p: &mut Escpos, order: &Order, receipt: bool) {
-    p.line(&format!(
-        "Date  {}",
-        order.created_at.get(..16).unwrap_or("").replace('T', " ")
-    ));
+    let date = chrono::DateTime::parse_from_rfc3339(&order.created_at)
+        .ok()
+        .map(|date| date.with_timezone(&chrono::FixedOffset::east_opt(5 * 3600).expect("PKT offset")).format("%d %b %Y, %I:%M %p").to_string())
+        .unwrap_or_else(|| "Unavailable".to_string());
+    p.line(&format!("Date  {date}"));
     if let Some(customer) = &order.customer {
-        p.line(&format!("Customer  {}", customer.name));
+        for line in wrap(&format!("Customer  {}", customer.name), p.width) {
+            p.line(&line);
+        }
         if let (true, Some(phone)) = (receipt, &customer.phone) {
             p.line(&format!("Phone  {phone}"));
         }
@@ -201,7 +208,9 @@ fn details_block(p: &mut Escpos, order: &Order, receipt: bool) {
             .flatten()
             .collect();
         if !address.is_empty() {
-            p.line(&format!("Address  {}", address.join(", ")));
+            for line in wrap(&format!("Address  {}", address.join(", ")), p.width) {
+                p.line(&line);
+            }
         }
     }
     if let Some(rider) = &order.rider {
@@ -300,6 +309,45 @@ pub fn kitchen(order: &Order, width: usize) -> Vec<u8> {
 
 /// The customer's receipt. Optional lines are left off while empty.
 pub fn receipt(order: &Order, header: &Header, width: usize) -> Vec<u8> {
+    receipt_impl(order, header, width, false)
+}
+
+/// The driver renderer consumes a private stamp marker. Never send that marker to a RAW printer.
+pub fn render_driver(kind: &str, order: &Order, header: &Header, width: usize) -> Option<Vec<u8>> {
+    match kind {
+        "receipt" => Some(receipt_impl(order, header, width, true)),
+        "kitchen" => Some(kitchen(order, width)),
+        _ => None,
+    }
+}
+
+fn paid_stamp(order: &Order) -> Option<u8> {
+    if order.payment_status != "paid" || order.payment_pending_sync || order.status == "cancelled" || order.cancellation.is_some() {
+        return None;
+    }
+    Some(match order.payment_method.as_deref() {
+        Some("cash") => 1,
+        Some("card") => 2,
+        Some("jazzcash") => 3,
+        Some("easypaisa") => 4,
+        Some("bank") => 5,
+        _ => 0,
+    })
+}
+
+pub(crate) fn stamp_method(code: u8) -> Option<&'static str> {
+    match code {
+        0 => Some(""),
+        1 => Some("CASH"),
+        2 => Some("CARD"),
+        3 => Some("JAZZCASH"),
+        4 => Some("EASYPAISA"),
+        5 => Some("BANK"),
+        _ => None,
+    }
+}
+
+fn receipt_impl(order: &Order, header: &Header, width: usize, driver: bool) -> Vec<u8> {
     let mut p = Escpos::new(width);
     p.align(Side::Center);
     if let Some(image) = header
@@ -331,22 +379,33 @@ pub fn receipt(order: &Order, header: &Header, width: usize) -> Vec<u8> {
     .into_iter()
     .flatten()
     .collect();
-    if !tax_numbers.is_empty() {
-        p.line(&tax_numbers.join(" - "));
+    for number in tax_numbers {
+        for text in wrap(&number, width) { p.line(&text); }
     }
+    p.bold(true);
+    p.line(if order.payment_status == "unpaid" { "CUSTOMER BILL" } else { "INVOICE" });
+    p.bold(false);
     p.rule('-');
     p.align(Side::Left);
     p.bold(true);
-    p.pair(&format!("#{}", token(order)), &where_line(order));
+    for line in wrap(&format!("Order #{}", token(order)), width) { p.line(&line); }
+    for line in wrap(&where_line(order), width) { p.line(&line); }
     p.bold(false);
     details_block(&mut p, order, true);
     p.rule('-');
+    p.bold(true);
+    p.pair("ITEM / QTY", "AMOUNT");
+    p.bold(false);
 
     for item in &order.items {
-        p.pair(
-            &format!("{}x {}", item.qty, item.name),
-            &number(item.price * item.qty as f64),
-        );
+        let value = number(item.price * item.qty as f64);
+        let name = format!("{}x {}", item.qty, item.name);
+        let room = width.saturating_sub(value.len() + 1).max(1);
+        let lines = wrap(&name, room);
+        for (i, text) in lines.iter().enumerate() {
+            if i == 0 { p.pair(text, &value); } else { p.line(text); }
+        }
+        if item.qty > 1 { p.line(&format!("   {} @ {}", item.qty, rs(item.price))); }
         let extra = details(item);
         for text in wrap(&extra, width.saturating_sub(3)).iter().chain(
             &item
@@ -359,6 +418,11 @@ pub fn receipt(order: &Order, header: &Header, width: usize) -> Vec<u8> {
         }
     }
     p.rule('-');
+    let stamp = paid_stamp(order);
+    if driver && let Some(code) = stamp {
+        // An internal command, parsed only by driver_print. It consumes zero lines.
+        p.bytes.extend([0x1d, b'~', code]);
+    }
     p.pair("Subtotal", &rs(order.subtotal));
     if order.discount > 0.0 {
         p.pair("Discount", &format!("- {}", rs(order.discount)));
@@ -375,21 +439,37 @@ pub fn receipt(order: &Order, header: &Header, width: usize) -> Vec<u8> {
         p.pair("Delivery", &rs(order.delivery_fee));
     }
     p.bold(true);
-    p.size(2);
-    p.pair("Total", &rs(order.total));
+    let total = rs(order.total);
+    if total.len() + 6 <= width / 2 { p.size(2); }
+    p.pair("Total", &total);
     p.size(1);
     p.bold(false);
-    if order.payment_status == "paid" {
+    if order.status == "cancelled" || order.cancellation.is_some() {
         p.align(Side::Center);
         p.bold(true);
-        p.line(&format!(
-            "*** PAID{} ***",
-            order
-                .payment_method
-                .as_deref()
-                .map(|m| format!(" ({})", m.to_uppercase()))
-                .unwrap_or_default()
-        ));
+        p.line("*** CANCELLED ***");
+        p.bold(false);
+    }
+    if order.payment_pending_sync {
+        p.align(Side::Center);
+        p.bold(true);
+        p.line("PAYMENT AWAITING SYNC");
+        p.bold(false);
+    } else if !driver && let Some(code) = stamp {
+        let method = stamp_method(code).unwrap_or("");
+        // A compact, high-contrast physical stamp on monochrome RAW thermal devices.
+        // It occupies the same one line as the former PAID status.
+        p.align(Side::Center);
+        p.bold(true);
+        p.invert(true);
+        p.line(&if method.is_empty() { "  PAID  ".to_string() } else { format!("  PAID / {method}  ") });
+        p.invert(false);
+        p.bold(false);
+    }
+    if !order.payment_pending_sync && order.payment_status != "paid" {
+        p.align(Side::Center);
+        p.bold(true);
+        p.line(if order.payment_status == "khata" { "ON ACCOUNT (KHATA)" } else { "UNPAID" });
         p.bold(false);
     }
     p.align(Side::Center);
@@ -404,7 +484,7 @@ pub fn receipt(order: &Order, header: &Header, width: usize) -> Vec<u8> {
         p.line(&text);
     }
     if let Some(name) = &order.taken_by {
-        p.line(&format!("Served by {name}"));
+        for line in wrap(&format!("Served by {name}"), width) { p.line(&line); }
     }
     p.cut();
     p.bytes
@@ -513,12 +593,39 @@ mod tests {
         assert!(
             slip.contains("Rs 2,900")
                 && slip.contains("Tax (16%)")
-                && slip.contains("*** PAID (CASH) ***")
+                && slip.contains("PAID / CASH")
         );
         assert!(slip.contains("NTN 123") && slip.contains("Thank you! Please come again."));
         // Double-size lines (header, total) use half the characters; every other line fits 32.
         assert!(slip.lines().all(|l| l.len() <= 32), "{slip}");
         assert!(bytes.ends_with(&[0x1d, b'V', 66, 0]));
+    }
+
+    #[test]
+    fn paid_stamp_is_driver_only_and_never_marks_pending_or_cancelled_orders() {
+        for width in [32, 48] {
+            let mut order = order();
+            let header = Header::default();
+            let raw = receipt(&order, &header, width);
+            assert!(!raw.windows(2).any(|w| w == [0x1d, b'~']));
+            assert!(text(&raw).contains("PAID / CASH"));
+            let driver = render_driver("receipt", &order, &header, width).unwrap();
+            assert!(driver.windows(3).any(|w| w == [0x1d, b'~', 1]));
+            assert!(!text(&driver).contains("PAID / CASH"));
+            order.payment_pending_sync = true;
+            let pending = render_driver("receipt", &order, &header, width).unwrap();
+            assert!(!pending.windows(2).any(|w| w == [0x1d, b'~']));
+            assert!(text(&pending).contains("PAYMENT AWAITING SYNC"));
+            order.payment_pending_sync = false;
+            order.status = "cancelled".into();
+            assert!(!render_driver("receipt", &order, &header, width).unwrap().windows(2).any(|w| w == [0x1d, b'~']));
+            assert!(!text(&receipt(&order, &header, width)).contains("PAID /"));
+            order.status = "completed".into();
+            for status in ["unpaid", "khata"] {
+                order.payment_status = status.into();
+                assert!(!render_driver("receipt", &order, &header, width).unwrap().windows(2).any(|w| w == [0x1d, b'~']));
+            }
+        }
     }
 
     #[test]

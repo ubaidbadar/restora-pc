@@ -21,7 +21,8 @@ export default async function printSlip(order: Order, kind: 'kitchen' | 'receipt
   if ((window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true) {
     // Native Tauri printing is direct Winspool I/O. No server print job,
     // agent pairing, localhost service, or browser print dialog.
-    if (await printOnThisPc(order, kind)) {
+    const printedOrder = kind === 'kitchen' ? { ...order, dailyToken: String(order.dailyToken) + ' REPRINT' } : order;
+    if (await printOnThisPc(printedOrder, kind)) {
       toast.info(kind === 'kitchen' ? 'Kitchen slip submitted to Windows. Check printer output.' : 'Receipt submitted to Windows. Check printer output.', { label: 'Print dialog', onClick: () => printOrder(order, kind) });
     } else {
       toast.error('Could not submit the print job. Check your printer and its printing mode. Check the paper before retrying.', { label: 'Print dialog', onClick: () => printOrder(order, kind) });

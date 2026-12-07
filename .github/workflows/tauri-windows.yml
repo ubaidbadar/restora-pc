@@ -132,7 +132,7 @@ jobs:
             if (-not (Test-Path $file)) { throw 'No rendered PDF was produced' }
             python -m pip install pypdf
             if ($LASTEXITCODE -ne 0) { throw 'PDF verification dependency unavailable' }
-            python -c "from pypdf import PdfReader; import sys; r=PdfReader(sys.argv[1]); text=' '.join(' '.join(p.extract_text().split()) for p in r.pages); assert 'QA Karahi' in text and 'Rs 500' in text, text" $file
+            python -c "from pypdf import PdfReader; import sys; r=PdfReader(sys.argv[1]); text=' '.join(' '.join(p.extract_text().split()) for p in r.pages); assert 'QA Karahi' in text and 'Rs 500' in text and 'PAID' in text and 'CASH' in text, text" $file
             if ($LASTEXITCODE -ne 0) { throw 'PDF missing receipt content' }
           } finally {
             Remove-Printer -Name $printer -ErrorAction SilentlyContinue

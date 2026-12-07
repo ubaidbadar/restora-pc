@@ -6,6 +6,7 @@ import type Printer from '../types/printer';
 import { desktopPrintScope, loadDesktopConnection } from './desktop_print_connection';
 import { invoke } from '@tauri-apps/api/core';
 import { getPrinterModes, getLocalPrinter, getLocalPrintOptions } from './printer_mode';
+import receiptLogo from './receipt_logo';
 
 /**
  * Prints an order's slip on this PC's printers through the print agent, which works without internet: the printers come
@@ -32,19 +33,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
       strn: receipt?.strn,
       footer: receipt?.footer,
     };
-    const logo = workplace?.restaurant.logo;
-    let logoData: number[] | undefined;
-    if (kind === 'receipt' && logo?.startsWith('https://')) {
-      try {
-        const response = await fetch(logo, { credentials: 'omit', cache: 'force-cache', signal: AbortSignal.timeout(3000) });
-        if (response.ok) {
-          const data = await response.blob();
-          if (data.size <= 2 * 1024 * 1024) logoData = Array.from(new Uint8Array(await data.arrayBuffer()));
-        }
-      } catch {
-        // A missing image never blocks an offline receipt.
-      }
-    }
+    const logoData = kind === 'receipt' ? await receiptLogo(workplace?.restaurant.logo, workplace?.restaurant._id ?? '') : undefined;
     const connection = await loadDesktopConnection(scope).catch(() => null);
     if (connection === null) return false;
     if (desktopPrintScope() !== scope) return false;
