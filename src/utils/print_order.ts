@@ -76,7 +76,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
 
   const receiptHeader = override ?? {
     restaurant: workplace?.restaurant.name,
-    logo: workplace?.restaurant.logo,
+    logo: workplace?.restaurant.logo ?? settings?.logo,
     branch: branch ? join([branch.name, branch.address, branch.area, branch.city], ', ') : undefined,
     phone: branch?.phone,
     ntn: receipt.ntn,

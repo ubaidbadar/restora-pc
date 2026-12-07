@@ -99,13 +99,13 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
       // Retried jobs use the same key, printer and copy index after an acknowledgement loss.
       try {
         const restaurant = useAuthStore.getState().me?.workplace?.restaurant;
-        const logoData = job.kind === 'receipt' ? await receiptLogo(job.header.logo ?? restaurant?.logo, restaurant?._id ?? '') : undefined;
+        const logoData = job.kind === 'receipt' ? await receiptLogo(job.header.logo ?? restaurant?.logo ?? useAuthStore.getState().me?.workplace?.settings.logo, restaurant?._id ?? '') : undefined;
         const workplace = useAuthStore.getState().me?.workplace;
         const branch = workplace?.branch;
         const get = (key: string, fallback?: string) => typeof job.header[key] === 'string' ? job.header[key] as string : fallback;
         const header: ReceiptHeader = {
           restaurant: get('restaurant', restaurant?.name),
-          logo: get('logo', restaurant?.logo),
+          logo: get('logo', restaurant?.logo ?? workplace?.settings.logo),
           branch: get('branch', branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined),
           phone: get('phone', branch?.phone),
           ntn: get('ntn', workplace?.settings.receipt?.ntn),

@@ -112,7 +112,7 @@ impl PrintState {
             None => None,
         };
         let bytes = if let Some(image) = &receipt {
-            Some(if mode == "raw" { crate::driver_print::raw_receipt(image, width) } else { Vec::new() })
+            Some(if mode == "raw" { crate::driver_print::raw_receipt(image, width)? } else { Vec::new() })
         } else if mode == "raw" {
             slips::render(&request.kind, &request.order, &header, width)
         } else {

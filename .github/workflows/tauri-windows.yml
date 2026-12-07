@@ -66,6 +66,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build this repository's React assets for native resource tests
         run: yarn build
+      - name: Verify real browser receipt artwork at 58 and 80 mm
+        shell: pwsh
+        run: |
+          npm install --prefix .github/order-page-e2e --no-save --no-package-lock @playwright/test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .github/order-page-e2e/node_modules/.bin/playwright.cmd install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:RESTORA_RECEIPT_QA_DIR = Join-Path $env:RUNNER_TEMP 'receipt-qa'
+          node scripts/receipt-artwork-qa.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install pillow pymupdf
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/verify-receipt-artwork.py $env:RESTORA_RECEIPT_QA_DIR
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Rust formatting
         run: |
           cargo fmt --manifest-path src-tauri/Cargo.toml --all
@@ -134,9 +148,27 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'PDF verification dependency unavailable' }
             python -c "from pypdf import PdfReader; import sys; r=PdfReader(sys.argv[1]); text=' '.join(' '.join(p.extract_text().split()) for p in r.pages); assert 'QA Karahi' in text and 'Rs 500' in text and 'PAID' in text and 'CASH' in text, text" $file
             if ($LASTEXITCODE -ne 0) { throw 'PDF missing receipt content' }
+            $qa = Join-Path $env:RUNNER_TEMP 'receipt-qa'
+            $env:RESTORA_TEST_RECEIPT_PNG = Join-Path $qa 'receipt-48.png'
+            $env:RESTORA_TEST_PDF_OUTPUT = Join-Path $qa 'windows-receipt.pdf'
+            cargo test --manifest-path src-tauri/Cargo.toml --locked windows_driver_prints_shared_artwork -- --ignored --nocapture
+            if ($LASTEXITCODE -ne 0) { throw 'Windows shared artwork printing failed' }
+            for ($i=0; $i -lt 30; $i++) {
+              if ((Test-Path $env:RESTORA_TEST_PDF_OUTPUT) -and @(Get-PrintJob -PrinterName $printer).Count -eq 0) { break }
+              Start-Sleep -Seconds 1
+            }
+            python scripts/verify-receipt-artwork.py $qa $env:RESTORA_TEST_PDF_OUTPUT
+            if ($LASTEXITCODE -ne 0) { throw 'Windows PDF artwork does not match shared renderer' }
           } finally {
             Remove-Printer -Name $printer -ErrorAction SilentlyContinue
           }
+      - name: Upload receipt comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: restora-receipt-visual-qa
+          path: ${{ runner.temp }}/receipt-qa
+          if-no-files-found: ignore
       - name: Rust lints
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
       - name: Compile and bundle this repository's React UI

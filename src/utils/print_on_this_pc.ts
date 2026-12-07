@@ -28,14 +28,14 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     const receipt = workplace?.settings.receipt;
     const header = {
       restaurant: workplace?.restaurant.name ?? '',
-      logo: workplace?.restaurant.logo,
+      logo: workplace?.restaurant.logo ?? workplace?.settings.logo,
       branch: branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined,
       phone: branch?.phone,
       ntn: receipt?.ntn,
       strn: receipt?.strn,
       footer: receipt?.footer,
     };
-    const logoData = kind === 'receipt' ? await receiptLogo(workplace?.restaurant.logo, workplace?.restaurant._id ?? '') : undefined;
+    const logoData = kind === 'receipt' ? await receiptLogo(header.logo, workplace?.restaurant._id ?? '') : undefined;
     const connection = await loadDesktopConnection(scope).catch(() => null);
     if (connection === null) return false;
     if (desktopPrintScope() !== scope) return false;

@@ -14,10 +14,10 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 async function embeddedLogo(source: string | undefined, bytes?: number[]): Promise<string | undefined> {
   let url: string | undefined;
   try {
-    if (bytes?.length) {
-      url = URL.createObjectURL(new Blob([Uint8Array.from(bytes)]));
-    } else if (source?.startsWith('data:image/')) {
+    if (source?.startsWith('data:image/')) {
       url = source;
+    } else if (bytes?.length) {
+      url = URL.createObjectURL(new Blob([Uint8Array.from(bytes)]));
     } else {
       return;
     }
@@ -56,10 +56,11 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
     const bounds = doc.body.getBoundingClientRect();
     const w = Math.ceil(bounds.width);
     const h = Math.ceil(bounds.height);
+    if (doc.body.scrollWidth > w + 1) throw new Error('Receipt content exceeds paper width');
     if (w <= 0 || h <= 0 || h > 10000 || w > 400) throw new Error('Invalid receipt dimensions');
     const sheet = doc.createElement('div');
     sheet.className = 'receipt-sheet receipt';
-    sheet.style.cssText = 'margin:0;background:white;width:' + w + 'px';
+    sheet.style.cssText = 'margin:0;background:white;width:' + bounds.width + 'px';
     const styles = doc.createElement('style');
     styles.textContent = Array.from(doc.querySelectorAll('style'), style => style.textContent).join('\n');
     sheet.appendChild(styles);

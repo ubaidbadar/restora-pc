@@ -470,7 +470,7 @@ pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
     }
     let reader = image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
     let (w, h) = reader.into_dimensions().map_err(|e| e.to_string())?;
-    if w == 0 || w > 800 || h == 0 || h > 20_000 || u64::from(w) * u64::from(h) > 12_000_000 {
+    if w < 180 || w > 800 || h == 0 || h > 20_000 || u64::from(w) * u64::from(h) > 12_000_000 {
         return Err("Invalid receipt artwork dimensions".into());
     }
     let rgba = image::load_from_memory_with_format(png, image::ImageFormat::Png)
@@ -482,9 +482,10 @@ pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
     }))
 }
 
-pub fn raw_receipt(image: &image::RgbImage, columns: usize) -> Vec<u8> {
+pub fn raw_receipt(image: &image::RgbImage, columns: usize) -> Result<Vec<u8>, String> {
     let w = (columns * 12) as u32;
     let h = ((u64::from(image.height()) * u64::from(w)) / u64::from(image.width())).max(1) as u32;
+    if u64::from(w) * u64::from(h) / 8 > 1_900_000 { return Err("Receipt too long for RAW printing".into()); }
     let scaled = image::imageops::resize(image, w, h, image::imageops::FilterType::Triangle);
     let stride = w as usize / 8;
     let mut bytes = vec![0x1b, b'@', 0x1b, b'a', 1];
@@ -507,7 +508,7 @@ pub fn raw_receipt(image: &image::RgbImage, columns: usize) -> Vec<u8> {
         }
     }
     bytes.extend([b'\n', b'\n', 0x1d, b'V', 0]);
-    bytes
+    Ok(bytes)
 }
 
 #[cfg(not(windows))]
@@ -592,11 +593,21 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
 #[cfg(test)]
 mod receipt_artwork_tests {
     use super::*;
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires the browser artwork and Microsoft Print to PDF"]
+    fn windows_driver_prints_shared_artwork() {
+        let printer = std::env::var("RESTORA_TEST_PDF_PRINTER").unwrap();
+        let output = std::env::var("RESTORA_TEST_PDF_OUTPUT").unwrap();
+        let png = std::fs::read(std::env::var("RESTORA_TEST_RECEIPT_PNG").unwrap()).unwrap();
+        let image = decode_receipt(&png).unwrap();
+        print_receipt(&printer, &image, 48, Some(&output)).unwrap();
+    }
     #[test]
     fn rejects_bad_png_and_preserves_dark_raster_pixels() {
         assert!(decode_receipt(b"not a png").is_err());
         let image = image::RgbImage::from_pixel(384, 16, image::Rgb([0, 0, 0]));
-        let raw = raw_receipt(&image, 32);
+        let raw = raw_receipt(&image, 32).unwrap();
         assert_eq!(&raw[5..13], &[0x1d, b'v', b'0', 0, 48, 0, 16, 0]);
         assert!(raw[13..13 + 48 * 16].iter().all(|b| *b == 0xff));
     }
