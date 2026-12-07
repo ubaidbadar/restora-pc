@@ -157,10 +157,9 @@ fn draw_paid_stamp(
     // In physical units the 12-degree rotated rectangle fits the allotted area.
     let angle = 12.0_f64.to_radians();
     let (sin, cos) = angle.sin_cos();
-    let ratio = f64::from(width) / f64::from(height.max(1));
-    let scale = (f64::from(height) / (1.0 + ratio * sin)).min(f64::from(height));
-    let half_h = (scale * 0.45).max(1.0);
-    let half_w = (f64::from(width) * 0.45).min(half_h * 2.8);
+    let half_w = (f64::from(width) * 0.43).min(f64::from(height) * 1.5);
+    let half_h = ((f64::from(height) * 0.48 - half_w * sin) / cos)
+        .min(f64::from(height) * 0.36).max(1.0);
     let point = |x: f64, y: f64| POINT {
         x: cx + (x * cos + y * sin).round() as i32,
         y: cy + (-x * sin + y * cos).round() as i32,
@@ -184,7 +183,7 @@ fn draw_paid_stamp(
         }
         let _ = unsafe { SetBkMode(dc, TRANSPARENT) };
         let _ = unsafe { SetTextColor(dc, color) };
-        let lines = if method.is_empty() { vec![("PAID", 0.0, 1.0)] } else { vec![("PAID", -0.40, 0.75), (method, 0.40, 0.45)] };
+        let lines = if method.is_empty() { vec![("PAID", 0.0, 1.0)] } else { vec![("PAID", -0.32, 0.9), (method, 0.42, 0.52)] };
         for (text, offset, size) in lines {
             let font_height = (half_h * size).max(1.0) as i32;
             let cell_width = ((half_w * 1.4 / text.len() as f64).min(f64::from(font_height) * 0.85)).max(1.0) as i32;
@@ -275,14 +274,24 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
                 }
                 Ok(())
             };
-            for block in content {
+            let mut remaining = content.into_iter();
+            while let Some(block) = remaining.next() {
                 match block {
                     Block::PaidStamp(code) => {
                         let method = crate::slips::stamp_method(code).ok_or("Invalid receipt payment stamp")?;
                         let line_height = font_height * 13 / 10 + 1;
-                        // Minimum two totals lines are present (subtotal and tax).
-                        // Stamp is behind those values; drawing it never advances y.
-                        let available_h = (line_height * 2).min(page_h - 2 * margin);
+                        // Measure the actual totals through the grand total. The stamp
+                        // is drawn first, then black amounts over it, without advancing y.
+                        let mut totals_height = 0;
+                        for next in remaining.as_slice() {
+                            if let Block::Text(text, style) = next {
+                                let scale = usize::from(style.scale.max(1));
+                                let count = text.len().div_ceil((columns / scale).max(1)).max(1);
+                                totals_height += count as i32 * (font_height * scale as i32 * 13 / 10 + 1);
+                                if text.starts_with("Total ") { break; }
+                            }
+                        }
+                        let available_h = totals_height.max(line_height * 2).min(page_h - 2 * margin);
                         next_page(&mut y, available_h)?;
                         draw_paid_stamp(dc, (left + width / 2, y + available_h / 2), (width / 2, available_h), method)?;
                     }
