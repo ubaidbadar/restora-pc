@@ -15,6 +15,7 @@
   "permissions": [
     "allow-native-printers",
     "allow-native-print",
-    "allow-native-desktop-ready"
+    "allow-native-desktop-ready",
+    "allow-native-receipt-logo"
   ]
 }

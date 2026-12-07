@@ -73,9 +73,50 @@ pub fn raster(file: &[u8], width: usize) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+// Only app-managed public assets can be fetched from the native IPC. No
+// credentials, redirects, custom ports or arbitrary local-network destinations.
+pub fn allowed_url(value: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(value) else { return false; };
+    if url.scheme() != "https" || url.port().is_some() || !url.username().is_empty() || url.password().is_some() { return false; }
+    let Some(host) = url.host_str() else { return false; };
+    let path = url.path();
+    let restora = host == "restora.live" || host.ends_with(".restora.live");
+    let r2 = host.starts_with("pub-") && host.ends_with(".r2.dev");
+    (restora && path.starts_with("/uploads/")) || ((restora || r2) && path.starts_with("/r_") && path.contains("/logos/"))
+}
+
+pub fn download(url: &str) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    if !allowed_url(url) { return Err("Unsupported receipt logo address".into()); }
+    let response = reqwest::blocking::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(8))
+        .build().map_err(|e| e.to_string())?
+        .get(url).send().map_err(|e| e.to_string())?;
+    if !response.status().is_success() { return Err("Receipt logo download failed".into()); }
+    const MAX: u64 = 5 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    response.take(MAX + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    if bytes.is_empty() || bytes.len() as u64 > MAX { return Err("Invalid receipt logo size".into()); }
+    let reader = image::ImageReader::new(Cursor::new(&bytes)).with_guessed_format().map_err(|e| e.to_string())?;
+    let (w, h) = reader.into_dimensions().map_err(|e| e.to_string())?;
+    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 16_000_000 { return Err("Invalid receipt logo dimensions".into()); }
+    Ok(bytes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_app_managed_https_images_are_allowed() {
+        assert!(allowed_url("https://restora.live/uploads/r_1__logos__logo.png"));
+        assert!(allowed_url("https://pub-example.r2.dev/r_1/logos/logo.png"));
+        assert!(allowed_url("https://media.restora.live/r_1/logos/logo.png"));
+        for url in ["http://restora.live/uploads/logo.png", "https://localhost/uploads/logo.png", "https://restora.live.evil.test/uploads/logo.png", "https://restora.live:8443/uploads/logo.png", "https://restora.live/api/v1/me"] {
+            assert!(!allowed_url(url));
+        }
+    }
 
     #[test]
     fn ignores_invalid_or_unreasonably_large_input() {

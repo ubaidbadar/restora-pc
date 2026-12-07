@@ -470,7 +470,7 @@ pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
     }
     let reader = image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
     let (w, h) = reader.into_dimensions().map_err(|e| e.to_string())?;
-    if !(180..=800).contains(&w) || !(1..=20_000).contains(&h) || u64::from(w) * u64::from(h) > 12_000_000 {
+    if !(180..=1200).contains(&w) || !(1..=20_000).contains(&h) || u64::from(w) * u64::from(h) > 12_000_000 {
         return Err("Invalid receipt artwork dimensions".into());
     }
     let rgba = image::load_from_memory_with_format(png, image::ImageFormat::Png)
@@ -482,15 +482,26 @@ pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
     }))
 }
 
+/// Render exactly once at the destination dot grid, with solid black
+/// glyphs and QR modules instead of screen-style antialiasing/dither.
+fn sharp_bitmap(image: &image::RgbImage, width: u32, height: u32) -> image::RgbImage {
+    let mut scaled = image::imageops::resize(image, width, height, image::imageops::FilterType::Lanczos3);
+    for pixel in scaled.pixels_mut() {
+        let [r, g, b] = pixel.0.map(u32::from);
+        let value = if (r * 299 + g * 587 + b * 114) / 1000 < 180 { 0 } else { 255 };
+        *pixel = image::Rgb([value, value, value]);
+    }
+    scaled
+}
+
 pub fn raw_receipt(image: &image::RgbImage, columns: usize) -> Result<Vec<u8>, String> {
     if !matches!(columns, 32 | 48) || image.width() == 0 || image.height() == 0 { return Err("Invalid RAW receipt dimensions".into()); }
     let w = (columns * 12) as u32;
     let h = ((u64::from(image.height()) * u64::from(w)) / u64::from(image.width())).max(1) as u32;
     if u64::from(w) * u64::from(h) / 8 > 1_900_000 { return Err("Receipt too long for RAW printing".into()); }
-    let scaled = image::imageops::resize(image, w, h, image::imageops::FilterType::Triangle);
+    let scaled = sharp_bitmap(image, w, h);
     let stride = w as usize / 8;
     let mut bytes = vec![0x1b, b'@', 0x1b, b'a', 1];
-    let matrix = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
     for start in (0..h).step_by(256) {
         let rows = (h - start).min(256);
         bytes.extend([0x1d, b'v', b'0', 0, stride as u8, 0, rows as u8, (rows >> 8) as u8]);
@@ -500,7 +511,7 @@ pub fn raw_receipt(image: &image::RgbImage, columns: usize) -> Result<Vec<u8>, S
                 for shift in 0..8 {
                     let [r, g, b] = scaled.get_pixel(x + shift, y).0.map(u32::from);
                     let grey = (r * 299 + g * 587 + b * 114) / 1000;
-                    if grey < matrix[(y % 4) as usize][((x + shift) % 4) as usize] * 16 + 8 {
+                    if grey < 128 {
                         bits |= 0x80 >> shift;
                     }
                 }
@@ -549,16 +560,22 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
         if width <= 0 || height <= 0 || height + top > page_h {
             return Err("Receipt does not fit the selected driver paper; choose a longer receipt form".into());
         }
-        let mut pixels = Vec::with_capacity(image.as_raw().len() / 3 * 4);
-        for pixel in image.pixels() {
+        if i64::from(width) * i64::from(height) > 24_000_000 { return Err("Receipt exceeds printer raster capacity".into()); }
+        let prepared = if dx <= 400 && dy <= 400 {
+            sharp_bitmap(image, width as u32, height as u32)
+        } else {
+            image::imageops::resize(image, width as u32, height as u32, image::imageops::FilterType::Lanczos3)
+        };
+        let mut pixels = Vec::with_capacity(prepared.as_raw().len() / 3 * 4);
+        for pixel in prepared.pixels() {
             let [r, g, b] = pixel.0;
             pixels.extend([b, g, r, 0]);
         }
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: image.width() as i32,
-                biHeight: -(image.height() as i32),
+                biWidth: width,
+                biHeight: -height,
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -577,7 +594,7 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
             if unsafe { StartPage(dc) } <= 0 { return Err("Windows could not begin receipt page".into()); }
             let copied = unsafe {
                 StretchDIBits(dc, (page_w - width) / 2, top, width, height,
-                    0, 0, image.width() as i32, image.height() as i32,
+                    0, 0, width, height,
                     Some(pixels.as_ptr().cast()), &info, DIB_RGB_COLORS, SRCCOPY)
             };
             if copied <= 0 { return Err("Windows could not render receipt artwork".into()); }
@@ -606,6 +623,10 @@ mod receipt_artwork_tests {
     }
     #[test]
     fn rejects_bad_png_and_preserves_dark_raster_pixels() {
+        let grey = image::RgbImage::from_pixel(20, 20, image::Rgb([150, 150, 150]));
+        assert!(sharp_bitmap(&grey, 20, 20).pixels().all(|p| p.0 == [0, 0, 0]));
+        let pale = image::RgbImage::from_pixel(20, 20, image::Rgb([230, 230, 230]));
+        assert!(sharp_bitmap(&pale, 20, 20).pixels().all(|p| p.0 == [255, 255, 255]));
         assert!(decode_receipt(b"not a png").is_err());
         let image = image::RgbImage::from_pixel(384, 16, image::Rgb([0, 0, 0]));
         let raw = raw_receipt(&image, 32).unwrap();

@@ -31,6 +31,7 @@ async function embeddedLogo(source: string | undefined, bytes?: number[]): Promi
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.filter = 'grayscale(1)';
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/png');
   } finally {
@@ -41,6 +42,7 @@ async function embeddedLogo(source: string | undefined, bytes?: number[]): Promi
 /** Use the browser receipt markup/CSS for silent native receipt printing. */
 export async function renderReceiptPng(order: Order, width: 32 | 48, header: ReceiptHeader, logoData?: number[]): Promise<number[]> {
   const logo = await embeddedLogo(header.logo, logoData);
+  if (header.logo && !logo) throw new Error('Restaurant logo unavailable. Reconnect and retry printing.');
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:80mm;height:1px;border:0;visibility:hidden';
@@ -71,8 +73,10 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '"><foreignObject width="100%" height="100%">' + markup + '</foreignObject></svg>';
     const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
     const canvas = document.createElement('canvas');
-    canvas.width = w * 2;
-    canvas.height = h * 2;
+    // Supersample before the native printer resizes exactly once to its dot grid.
+    const scale = Math.min(4, Math.sqrt(12_000_000 / (w * h)), 20_000 / h);
+    canvas.width = Math.floor(w * scale);
+    canvas.height = Math.floor(h * scale);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Cannot render receipt');
     ctx.fillStyle = '#fff';

@@ -17,10 +17,10 @@ const line = (label: string, value: string, className = '') => `<div class="line
 
 const STYLES = `
   * { box-sizing: border-box; }
-  body, .receipt-sheet { width: 72mm; margin: 0 auto; padding: 4mm 0 6mm; font: 12px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #000; font-variant-numeric: tabular-nums; }
+  body, .receipt-sheet { width: 72mm; margin: 0 auto; padding: 4mm 0 6mm; font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #000; font-variant-numeric: tabular-nums; }
   p { margin: 0; }
   .center { text-align: center; }
-  .small { font-size: 10.5px; color: #333; }
+  .small { font-size: 11px; color: #000; }
   .logo { display: block; max-width: 36mm; max-height: 20mm; margin: 0 auto 2mm; object-fit: contain; filter: grayscale(1); }
   .name { font-size: 16px; font-weight: 700; }
   .head p + p { margin-top: 0.5mm; }
@@ -28,21 +28,21 @@ const STYLES = `
   .token { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; }
   .token b { font-size: 22px; }
   .line { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; margin-top: 0.5mm; }
-  .line span:first-child { color: #333; }
+  .line span:first-child { color: #000; }
   .line span:last-child { text-align: right; }
   table { width: 100%; border-collapse: collapse; }
-  th { padding-bottom: 1mm; border-bottom: 1px solid #000; font-size: 10.5px; font-weight: 600; text-align: left; text-transform: uppercase; letter-spacing: 0.04em; }
+  th { padding-bottom: 1mm; border-bottom: 1px solid #000; font-size: 11px; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.04em; }
   td { padding: 1.5mm 0 0; vertical-align: top; }
   .num { padding-left: 3.5mm; text-align: right; white-space: nowrap; }
-  small { display: block; color: #333; font-size: 10.5px; }
+  small { display: block; color: #000; font-size: 11px; }
   .note { font-style: italic; }
   .totals .line span:first-child { color: #000; }
   .grand { margin-top: 1.5mm; padding-top: 1.5mm; border-top: 2px solid #000; font-size: 16px; font-weight: 700; }
   .totals { position: relative; isolation: isolate; }
   /* A rubber stamp behind the totals, only once the order is paid. */
-  .stamp { position: absolute; top: 50%; left: 50%; z-index: 0; pointer-events: none; padding: 0.8mm 3mm; border: 3px double #000; border-radius: 1.5mm; opacity: 0.28; transform: translate(-50%, -50%) rotate(-12deg); text-align: center; text-transform: uppercase; white-space: nowrap; }
+  .stamp { display: table; margin: 2mm auto 0; padding: 0.5mm 3mm; border: 2px solid #000; border-radius: 1mm; text-align: center; text-transform: uppercase; white-space: nowrap; }
   .totals > .line { position: relative; z-index: 1; }
-  .stamp b { display: block; font-size: 30px; line-height: 1.1; letter-spacing: 0.12em; }
+   .stamp b { display: block; font-size: 16px; line-height: 1.1; letter-spacing: 0.12em; }
   .stamp span { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; }
   .footer { margin-top: 3mm; }
   .footer p + p { margin-top: 1mm; }
@@ -79,7 +79,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
 
   const receiptHeader = override ?? {
     restaurant: workplace?.restaurant.name,
-    logo: workplace?.restaurant.logo,
+    logo: workplace?.restaurant.logo ?? settings?.logo,
     branch: branch ? join([branch.name, branch.address, branch.area, branch.city], ', ') : undefined,
     phone: branch?.phone,
     ntn: receipt.ntn,
@@ -88,7 +88,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
   };
   const header = isReceipt
     ? [
-        receiptHeader.logo && `<img class="logo" src="${escape(receiptHeader.logo)}" alt="">`,
+        receiptHeader.logo && `<img class="logo" src="${escape(receiptHeader.logo.startsWith('/uploads/') ? 'https://restora.live' + receiptHeader.logo : receiptHeader.logo)}" alt="">`,
         `<p class="name">${escape(receiptHeader.restaurant ?? '')}</p>`,
         receiptHeader.branch && `<p class="small">${escape(receiptHeader.branch)}</p>`,
         receiptHeader.phone && `<p class="small">${escape(receiptHeader.phone)}</p>`,
@@ -122,13 +122,13 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
   const totals = isReceipt
     ? `<hr class="rule">
       <div class="totals">
-        ${stamp}
         ${line('Subtotal', formatRs(order.subtotal))}
         ${order.discount ? line('Discount', `− ${formatRs(order.discount)}`) : ''}
         ${order.paymentMethod ? line(`Tax (${order.taxRate}%)`, formatRs(order.tax)) : line('Tax', 'Added when paid')}
         ${order.deliveryFee ? line('Delivery', formatRs(order.deliveryFee)) : ''}
         ${order.serviceCharge ? line('Service charge', formatRs(order.serviceCharge)) : ''}
         ${line('Total', formatRs(order.total), 'grand')}
+        ${stamp}
         ${!stamp ? `<p class="center">${order.status === 'cancelled' || order.cancellation ? 'CANCELLED · ' : ''}${order.paymentPendingSync ? 'PAYMENT AWAITING SYNC' : order.paymentStatus === 'paid' ? 'PREVIOUSLY PAID' : order.paymentStatus === 'khata' ? 'ON ACCOUNT (KHATA)' : 'UNPAID'}</p>` : ''}
       </div>
       <div class="footer center">
@@ -138,7 +138,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
       </div>`
     : '';
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 11px; } .num { padding-left: 1mm; } .logo { max-width: 30mm; } .token b { font-size: 18px; } .stamp b { font-size: 24px; }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .logo { max-width: 30mm; } .token b { font-size: 18px; } .stamp b { font-size: 16px; }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
     <body class="${kind}">
       <div class="head center">${header.filter(Boolean).join('')}</div>
       <hr class="rule">

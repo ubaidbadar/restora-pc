@@ -224,6 +224,13 @@ pub fn native_desktop_ready(
 }
 
 #[tauri::command]
+pub async fn native_receipt_logo(webview: WebviewWindow, url: String) -> Result<Vec<u8>, String> {
+    trusted_caller(&webview)?;
+    tauri::async_runtime::spawn_blocking(move || crate::logo::download(&url))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn native_printers(webview: WebviewWindow) -> Result<Vec<PrinterInfo>, String> {
     trusted_caller(&webview)?;
     tauri::async_runtime::spawn_blocking(|| {

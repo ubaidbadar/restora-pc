@@ -4,6 +4,7 @@ fn main() {
             "native_printers",
             "native_print",
             "native_desktop_ready",
+            "native_receipt_logo",
         ]),
     ))
     .expect("Could not generate Restora's restricted native-print permissions");
