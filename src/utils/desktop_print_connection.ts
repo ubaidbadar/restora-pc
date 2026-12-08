@@ -109,6 +109,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
   let connection = await loadDesktopConnection(scope);
   if (!active() || desktopPrintScope() !== scope) return;
   const edits = await pendingAssignments(scope);
+  if (!active() || desktopPrintScope() !== scope) return;
   if (!connection && edits.length && can(useAuthStore.getState().me?.workplace, 'devices:manage')) {
     try { connection = await connectDesktopPrinting('Restora PC'); } catch { return; }
   }
@@ -130,6 +131,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
         });
         if (!current()) return;
         configured = updated.printers;
+        await save(scope, { ...linked, printers: configured });
         const remaining = (await pendingAssignments(scope)).filter(p => p !== edit);
         pending.set(scope, remaining);
         await offlineDb.set(pendingKey(scope), remaining);
@@ -139,7 +141,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
     const { data: jobs } = await client.get<CloudPrintJob[]>('/jobs', options);
     for (const job of jobs) {
       if (!current()) break;
-      if (job.order.branchId !== connection.branchId || !configured.some(p => p.systemName === job.printer && p.present && p.prints.includes(job.kind))) continue;
+      if (job.order.branchId !== linked.branchId || !configured.some(p => p.systemName === job.printer && p.present && p.prints.includes(job.kind))) continue;
       // Keep retryable failures queued, and acknowledge only after native durable journal submission.
       // Retried jobs use the same key, printer and copy index after an acknowledgement loss.
       try {
@@ -170,7 +172,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
     }
   } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      if (connections.get(scope)?.token === connection.token) {
+      if (connections.get(scope)?.token === linked.token) {
         connections.delete(scope);
         await offlineDb.set(storageKey(scope), null);
       }

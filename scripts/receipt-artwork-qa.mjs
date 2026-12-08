@@ -83,6 +83,7 @@ try {
         const stampStyle = d.defaultView.getComputedStyle(stamp);
         if (stampStyle.borderTopStyle !== 'solid' || stampStyle.borderTopWidth !== stampStyle.borderBottomWidth) throw Error('Stamp must use one balanced outline');
         if (stampStyle.paddingTop !== stampStyle.paddingBottom || stampStyle.paddingLeft !== stampStyle.paddingRight || parseFloat(stampStyle.paddingLeft) < 3) throw Error('Stamp padding is uneven or too narrow');
+        if (parseFloat(stampStyle.opacity) >= .88) throw Error('Stamp opacity not reduced');
         const stampBounds = stamp.getBoundingClientRect();
         const rows = d.querySelectorAll('.totals-breakdown .line');
         for (const row of rows) {

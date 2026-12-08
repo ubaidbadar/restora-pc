@@ -81,7 +81,7 @@ function NativePrinters({ scope }: { scope: string }) {
               {mayConfigure && <FormDrawer title={printer.name} schema={printerSchema}
                 defaultValues={{ prints: saved?.prints ?? [], categoryIds: saved?.categoryIds ?? [] }}
                 onSave={async values => {
-                  await savePrinterAssignment(scope, printer.name, values);
+                  await savePrinterAssignment(scope, printer.name, printerSchema.parse(values));
                   if (desktopPrintScope() === scope) setAssignments(await loadPrinterAssignments(scope));
                   toast.success('Printing preferences saved');
                 }}
