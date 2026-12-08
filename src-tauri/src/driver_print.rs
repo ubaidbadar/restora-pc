@@ -98,6 +98,47 @@ fn required_paper_height(content: &[Block], columns: usize) -> i16 {
 }
 
 #[cfg(windows)]
+pub fn configured_columns(printer: &str) -> Result<usize, String> {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::core::{HSTRING, PCWSTR, w};
+    let name = HSTRING::from(printer);
+    let dc = unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) };
+    if dc.is_invalid() { return Err("Cannot read Windows printer settings".into()); }
+    let dpi = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
+    let printable = unsafe { GetDeviceCaps(Some(dc), HORZRES) };
+    let _ = unsafe { DeleteDC(dc) };
+    if dpi <= 0 || printable <= 0 { return Err("Invalid Windows paper settings".into()); }
+    Ok(if i64::from(printable) * 254 < i64::from(dpi) * 600 { 32 } else { 48 })
+}
+
+#[cfg(not(windows))]
+pub fn configured_columns(_printer: &str) -> Result<usize, String> {
+    Err("Windows printing requires Windows".into())
+}
+
+#[cfg(windows)]
+fn configured_receipt_dc(printer: &windows::core::HSTRING, height: i16) -> windows::Win32::Graphics::Gdi::HDC {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::core::{PCWSTR, w};
+    let dc = unsafe { CreateDCW(w!("WINSPOOL"), printer, PCWSTR::null(), None) };
+    if dc.is_invalid() { return dc; }
+    let dpi = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
+    let physical = unsafe { GetDeviceCaps(Some(dc), PHYSICALWIDTH) };
+    // Fixed-sheet printers keep their selected Windows form. Only narrow media
+    // gets a job-specific length, and its width comes from the actual driver.
+    if dpi > 0 && physical > 0 {
+        let width = (i64::from(physical) * 254 / i64::from(dpi)) as i16;
+        if (400..=1000).contains(&width) {
+            if let Some(custom) = receipt_dc(printer, width, height) {
+                let _ = unsafe { DeleteDC(dc) };
+                return custom;
+            }
+        }
+    }
+    dc
+}
+
+#[cfg(windows)]
 fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16) -> Option<windows::Win32::Graphics::Gdi::HDC> {
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Graphics::Printing::{ClosePrinter, DocumentPropertiesW, OpenPrinterW, PRINTER_HANDLE};
@@ -225,12 +266,10 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
     }
     let name = HSTRING::from(printer);
     let output = output.map(HSTRING::from);
-    let paper_width = if columns == 32 { 580 } else { 800 };
     let paper_height = required_paper_height(&content, columns);
     // The driver's validated job-specific DEVMODE avoids changing any global printer preferences.
     // Some fixed-sheet drivers reject custom media; preserve working printing on those devices.
-    let dc = receipt_dc(&name, paper_width, paper_height)
-        .unwrap_or_else(|| unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) });
+    let dc = configured_receipt_dc(&name, paper_height);
     if dc.is_invalid() {
         return Err("Cannot open the Windows printer driver".into());
     }
@@ -470,7 +509,7 @@ pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
     }
     let reader = image::ImageReader::with_format(std::io::Cursor::new(png), image::ImageFormat::Png);
     let (w, h) = reader.into_dimensions().map_err(|e| e.to_string())?;
-    if !(180..=800).contains(&w) || !(1..=20_000).contains(&h) || u64::from(w) * u64::from(h) > 12_000_000 {
+    if !(180..=1200).contains(&w) || !(1..=20_000).contains(&h) || u64::from(w) * u64::from(h) > 12_000_000 {
         return Err("Invalid receipt artwork dimensions".into());
     }
     let rgba = image::load_from_memory_with_format(png, image::ImageFormat::Png)
@@ -482,15 +521,26 @@ pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
     }))
 }
 
+/// Render exactly once at the destination dot grid, with solid black
+/// glyphs and QR modules instead of screen-style antialiasing/dither.
+fn sharp_bitmap(image: &image::RgbImage, width: u32, height: u32) -> image::RgbImage {
+    let mut scaled = image::imageops::resize(image, width, height, image::imageops::FilterType::Lanczos3);
+    for pixel in scaled.pixels_mut() {
+        let [r, g, b] = pixel.0.map(u32::from);
+        let value = if (r * 299 + g * 587 + b * 114) / 1000 < 180 { 0 } else { 255 };
+        *pixel = image::Rgb([value, value, value]);
+    }
+    scaled
+}
+
 pub fn raw_receipt(image: &image::RgbImage, columns: usize) -> Result<Vec<u8>, String> {
     if !matches!(columns, 32 | 48) || image.width() == 0 || image.height() == 0 { return Err("Invalid RAW receipt dimensions".into()); }
     let w = (columns * 12) as u32;
     let h = ((u64::from(image.height()) * u64::from(w)) / u64::from(image.width())).max(1) as u32;
     if u64::from(w) * u64::from(h) / 8 > 1_900_000 { return Err("Receipt too long for RAW printing".into()); }
-    let scaled = image::imageops::resize(image, w, h, image::imageops::FilterType::Triangle);
+    let scaled = sharp_bitmap(image, w, h);
     let stride = w as usize / 8;
     let mut bytes = vec![0x1b, b'@', 0x1b, b'a', 1];
-    let matrix = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
     for start in (0..h).step_by(256) {
         let rows = (h - start).min(256);
         bytes.extend([0x1d, b'v', b'0', 0, stride as u8, 0, rows as u8, (rows >> 8) as u8]);
@@ -500,7 +550,7 @@ pub fn raw_receipt(image: &image::RgbImage, columns: usize) -> Result<Vec<u8>, S
                 for shift in 0..8 {
                     let [r, g, b] = scaled.get_pixel(x + shift, y).0.map(u32::from);
                     let grey = (r * 299 + g * 587 + b * 114) / 1000;
-                    if grey < matrix[(y % 4) as usize][((x + shift) % 4) as usize] * 16 + 8 {
+                    if grey < 128 {
                         bits |= 0x80 >> shift;
                     }
                 }
@@ -531,11 +581,9 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
     let name = HSTRING::from(printer);
     let output = output.map(HSTRING::from);
     let content_mm = if columns == 32 { 48.0 } else { 72.0 };
-    let paper_width = if columns == 32 { 580 } else { 800 };
     let height_mm = content_mm * f64::from(image.height()) / f64::from(image.width());
-    let paper_height = ((height_mm + 4.0) * 10.0).ceil().clamp(300.0, 30000.0) as i16;
-    let dc = receipt_dc(&name, paper_width, paper_height)
-        .unwrap_or_else(|| unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) });
+    let paper_height = ((height_mm + 2.0) * 10.0).ceil().clamp(300.0, 30000.0) as i16;
+    let dc = configured_receipt_dc(&name, paper_height);
     if dc.is_invalid() { return Err("Cannot open Windows printer driver".into()); }
     let result = (|| {
         let dx = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
@@ -545,20 +593,26 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
         if dx <= 0 || dy <= 0 || page_w <= 0 || page_h <= 0 { return Err("Invalid printer paper settings".into()); }
         let width = ((f64::from(dx) * content_mm / 25.4).round() as i32).min(page_w);
         let height = (f64::from(width) * f64::from(image.height()) / f64::from(image.width()) * f64::from(dy) / f64::from(dx)).ceil() as i32;
-        let top = (dy / 25).max(1);
+        let top = 0;
         if width <= 0 || height <= 0 || height + top > page_h {
             return Err("Receipt does not fit the selected driver paper; choose a longer receipt form".into());
         }
-        let mut pixels = Vec::with_capacity(image.as_raw().len() / 3 * 4);
-        for pixel in image.pixels() {
+        if i64::from(width) * i64::from(height) > 24_000_000 { return Err("Receipt exceeds printer raster capacity".into()); }
+        let prepared = if dx <= 400 && dy <= 400 {
+            sharp_bitmap(image, width as u32, height as u32)
+        } else {
+            image::imageops::resize(image, width as u32, height as u32, image::imageops::FilterType::Lanczos3)
+        };
+        let mut pixels = Vec::with_capacity(prepared.as_raw().len() / 3 * 4);
+        for pixel in prepared.pixels() {
             let [r, g, b] = pixel.0;
             pixels.extend([b, g, r, 0]);
         }
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: image.width() as i32,
-                biHeight: -(image.height() as i32),
+                biWidth: width,
+                biHeight: -height,
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -577,7 +631,7 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
             if unsafe { StartPage(dc) } <= 0 { return Err("Windows could not begin receipt page".into()); }
             let copied = unsafe {
                 StretchDIBits(dc, (page_w - width) / 2, top, width, height,
-                    0, 0, image.width() as i32, image.height() as i32,
+                    0, 0, width, height,
                     Some(pixels.as_ptr().cast()), &info, DIB_RGB_COLORS, SRCCOPY)
             };
             if copied <= 0 { return Err("Windows could not render receipt artwork".into()); }
@@ -606,6 +660,10 @@ mod receipt_artwork_tests {
     }
     #[test]
     fn rejects_bad_png_and_preserves_dark_raster_pixels() {
+        let grey = image::RgbImage::from_pixel(20, 20, image::Rgb([150, 150, 150]));
+        assert!(sharp_bitmap(&grey, 20, 20).pixels().all(|p| p.0 == [0, 0, 0]));
+        let pale = image::RgbImage::from_pixel(20, 20, image::Rgb([230, 230, 230]));
+        assert!(sharp_bitmap(&pale, 20, 20).pixels().all(|p| p.0 == [255, 255, 255]));
         assert!(decode_receipt(b"not a png").is_err());
         let image = image::RgbImage::from_pixel(384, 16, image::Rgb([0, 0, 0]));
         let raw = raw_receipt(&image, 32).unwrap();

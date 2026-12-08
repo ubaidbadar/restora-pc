@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import printOrder from './print_order';
 import printSlip from './print_slip';
 
-vi.mock('./desktop_print_connection', () => ({ desktopPrintScope: () => 'test-scope', loadDesktopConnection: async () => undefined }));
+vi.mock('./desktop_print_connection', () => ({ desktopPrintScope: () => 'test-scope', loadPrinterAssignments: async () => [], listWindowsPrinters: async () => [{ name: 'Windows default', isDefault: true }] }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('../config/api', () => ({ default: { post: vi.fn() } }));
 vi.mock('./print_order', () => ({ default: vi.fn() }));

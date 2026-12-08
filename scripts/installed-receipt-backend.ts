@@ -22,7 +22,7 @@ async function setup(path: string, method: string, body: unknown) {
   return await response.json();
 }
 const restaurant = await setup('/onboarding', 'POST', { name: 'Restora QA Kitchen', branchName: 'Main branch' });
-await setup('/settings', 'PATCH', { taxByPaymentMethod: { cash: 16 } });
+await setup('/settings', 'PATCH', { taxByPaymentMethod: { cash: 16 }, receipt: { showVerificationQr: true } });
 const logo = await sharp({ create: { width: 128, height: 128, channels: 3, background: '#333333' } })
   .composite([{ input: Buffer.from('<svg width="128" height="128"><circle cx="64" cy="64" r="43" stroke="white" stroke-width="12" fill="none"/></svg>') }]).png().toBuffer();
 await Restaurant.updateOne({ _id: restaurant.restaurantId }, { $set: { logo: 'data:image/png;base64,' + logo.toString('base64') } });

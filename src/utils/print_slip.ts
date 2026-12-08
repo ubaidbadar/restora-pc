@@ -10,7 +10,7 @@ const viaBackend = (order: Order, kind: 'kitchen' | 'receipt') =>
     ? Promise.resolve(false)
     : api
         .post('/print-jobs', { orderId: order._id, kind })
-        .then(() => true)
+        .then(({ data }) => Number(data?.queued) > 0)
         .catch(() => false);
 
 /**
@@ -25,7 +25,7 @@ export default async function printSlip(order: Order, kind: 'kitchen' | 'receipt
     if (await printOnThisPc(printedOrder, kind)) {
       toast.info(kind === 'kitchen' ? 'Kitchen slip submitted to Windows. Check printer output.' : 'Receipt submitted to Windows. Check printer output.', { label: 'Print dialog', onClick: () => printOrder(order, kind) });
     } else {
-      toast.error('Could not submit the print job. Check your printer and its printing mode. Check the paper before retrying.', { label: 'Print dialog', onClick: () => printOrder(order, kind) });
+      toast.error('Could not submit the print job. Check your Windows printer. Check the paper before retrying.', { label: 'Print dialog', onClick: () => printOrder(order, kind) });
     }
     return;
   }

@@ -224,6 +224,24 @@ pub fn native_desktop_ready(
 }
 
 #[tauri::command]
+pub async fn native_receipt_logo(webview: WebviewWindow, url: String) -> Result<Vec<u8>, String> {
+    trusted_caller(&webview)?;
+    tauri::async_runtime::spawn_blocking(move || crate::logo::download(&url))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn native_printer_width(webview: WebviewWindow, printer: String) -> Result<usize, String> {
+    trusted_caller(&webview)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        if !enumerate_printers()?.iter().any(|name| name == &printer) {
+            return Err("Printer is no longer installed".into());
+        }
+        crate::driver_print::configured_columns(&printer)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn native_printers(webview: WebviewWindow) -> Result<Vec<PrinterInfo>, String> {
     trusted_caller(&webview)?;
     tauri::async_runtime::spawn_blocking(|| {
