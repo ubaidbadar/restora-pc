@@ -521,13 +521,16 @@ pub fn decode_receipt(png: &[u8]) -> Result<image::RgbImage, String> {
     }))
 }
 
-/// Render exactly once at the destination dot grid, with solid black
-/// glyphs and QR modules instead of screen-style antialiasing/dither.
+/// Render once at the destination dot grid. Preserve solid black glyphs and
+/// QR modules; ordered dots retain the approved lighter stamp on monochrome paper.
 fn sharp_bitmap(image: &image::RgbImage, width: u32, height: u32) -> image::RgbImage {
     let mut scaled = image::imageops::resize(image, width, height, image::imageops::FilterType::Lanczos3);
-    for pixel in scaled.pixels_mut() {
+    const BAYER: [[u32; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+    for (x, y, pixel) in scaled.enumerate_pixels_mut() {
         let [r, g, b] = pixel.0.map(u32::from);
-        let value = if (r * 299 + g * 587 + b * 114) / 1000 < 180 { 0 } else { 255 };
+        let grey = (r * 299 + g * 587 + b * 114) / 1000;
+        let threshold = BAYER[(y % 4) as usize][(x % 4) as usize] * 16 + 8;
+        let value = if grey <= 112 || (grey < 224 && grey < threshold) { 0 } else { 255 };
         *pixel = image::Rgb([value, value, value]);
     }
     scaled
@@ -660,8 +663,11 @@ mod receipt_artwork_tests {
     }
     #[test]
     fn rejects_bad_png_and_preserves_dark_raster_pixels() {
-        let grey = image::RgbImage::from_pixel(20, 20, image::Rgb([150, 150, 150]));
-        assert!(sharp_bitmap(&grey, 20, 20).pixels().all(|p| p.0 == [0, 0, 0]));
+        let black = image::RgbImage::from_pixel(20, 20, image::Rgb([0, 0, 0]));
+        assert!(sharp_bitmap(&black, 20, 20).pixels().all(|p| p.0 == [0, 0, 0]));
+        let grey = image::RgbImage::from_pixel(20, 20, image::Rgb([140, 140, 140]));
+        let dots = sharp_bitmap(&grey, 20, 20).pixels().filter(|p| p.0 == [0, 0, 0]).count();
+        assert!((160..=200).contains(&dots), "45% stamp should remain light: {dots} dark dots");
         let pale = image::RgbImage::from_pixel(20, 20, image::Rgb([230, 230, 230]));
         assert!(sharp_bitmap(&pale, 20, 20).pixels().all(|p| p.0 == [255, 255, 255]));
         assert!(decode_receipt(b"not a png").is_err());

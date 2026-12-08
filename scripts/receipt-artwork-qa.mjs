@@ -39,7 +39,7 @@ try {
       ctx.fillStyle = '#444'; ctx.fillRect(0, 0, 128, 128);
       ctx.fillStyle = 'white'; ctx.fillRect(30, 30, 68, 68);
       const logo = canvas.toDataURL('image/png');
-      const header = { restaurant: 'Tandoor House', branch: 'Main branch', logo, showVerificationQr: true };
+      const header = { restaurant: 'Tandoor House', branch: 'Main branch, Kot Khan Muhammad, Faisalabad', logo, showVerificationQr: true };
       const png = await renderReceiptPng(order, width, header);
       // Exercise the actual production remote-logo path, with encoded downloaded
       // bytes, rather than only the data-URL fixture.
@@ -78,31 +78,39 @@ try {
         const logoBounds = d.querySelector('.logo').getBoundingClientRect();
         const nameBounds = d.querySelector('.head-details').getBoundingClientRect();
         const stamp = d.querySelector('.stamp');
-        if (logoBounds.right > nameBounds.left || logoBounds.top - bounds.top > 12) throw Error('Logo header is not compact');
-        if (d.defaultView.getComputedStyle(stamp).position !== 'absolute') throw Error('Paid stamp is not absolute');
-        const mm = 96 / 25.4;
-        const near = (value, expected) => Math.abs(value - expected) < .1;
+        await Promise.all(Array.from(d.images, image => image.decode()));
         const style = el => d.defaultView.getComputedStyle(el);
-        if (Math.abs(logoBounds.left - bounds.left) > 1 || !near(nameBounds.left - logoBounds.right, 2.5 * mm)) throw Error('Logo gap is not 2.5 mm');
-        const spacing = 1.5 * mm;
+        const near = (actual, expected) => Math.abs(actual - expected) < .2;
+        const unit = bounds.width / 580;
+        const padding = 16 * unit;
+        const bodyStyle = style(d.body);
+        for (const side of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) {
+          if (!near(parseFloat(bodyStyle[side]), padding)) throw Error('Receipt outer padding is not equal');
+        }
+        const slot = d.querySelector('.logo-slot').getBoundingClientRect();
+        if (!near(slot.height, nameBounds.height) || !near(logoBounds.height, nameBounds.height) || !near(slot.top, nameBounds.top) ||
+            !near(nameBounds.left - slot.right, 8 * unit) || !near(slot.left - bounds.left, padding)) throw Error('Logo and details are not top-aligned with the approved 8px gap');
+        const stampStyle = style(stamp);
+        if (stampStyle.position !== 'absolute' || stampStyle.display !== 'flex' || stampStyle.flexDirection !== 'column' ||
+            !near(parseFloat(stampStyle.gap), 6 * unit) || !near(parseFloat(stampStyle.paddingTop), 36 * unit) ||
+            !near(parseFloat(stampStyle.paddingBottom), 36 * unit) || !near(parseFloat(stampStyle.paddingLeft), 24 * unit) ||
+            !near(parseFloat(stampStyle.paddingRight), 24 * unit) || stampStyle.opacity !== '0.45' || stampStyle.borderRadius !== '0px' ||
+            style(stamp.querySelector('b')).fontWeight !== '500' || style(stamp.querySelector('span')).fontWeight !== '500' ||
+            !d.defaultView.getComputedStyle(stamp, '::before').backgroundImage.includes('repeating-linear-gradient')) throw Error('Stamp differs from approved design');
+        const spacing = 12 * unit;
         for (const rule of d.querySelectorAll('.rule')) {
           if (!near(parseFloat(style(rule).marginTop), spacing) || !near(parseFloat(style(rule).marginBottom), spacing)) throw Error('Dashed divider spacing differs');
         }
         if (!near(parseFloat(style(d.querySelector('th')).paddingBottom), spacing) || !near(parseFloat(style(d.querySelector('tbody td')).paddingTop), spacing) ||
             !near(parseFloat(style(d.querySelector('.grand')).marginTop), spacing) || !near(parseFloat(style(d.querySelector('.grand')).paddingTop), spacing)) throw Error('Solid divider spacing differs');
         const breakdown = d.querySelector('.totals-breakdown');
+        const grand = d.querySelector('.grand');
         if (parseFloat(style(breakdown).minHeight) > 0) throw Error('Totals reserve height for stamp');
-        const outline = stamp.querySelector('rect');
-        if (outline.getAttribute('height') !== '54' || outline.getAttribute('y') !== '-27') throw Error('Stamp vertical padding changed');
-        const stampBounds = stamp.querySelector('g').getBoundingClientRect();
-        const grand = d.querySelector('.grand').getBoundingClientRect();
-        const lastRule = Array.from(d.querySelectorAll('.rule')).at(-1).getBoundingClientRect();
-        if (stampBounds.bottom >= grand.top || stampBounds.top <= lastRule.bottom) throw Error('Stamp touches divider');
-        const rows = d.querySelectorAll('.totals-breakdown .line');
-        for (const row of rows) {
-          const label = row.firstElementChild.getBoundingClientRect();
-          const value = row.lastElementChild.getBoundingClientRect();
-          if (label.right > stampBounds.left + 1 || value.left < stampBounds.right - 1) throw Error('Stamp overlaps totals lane');
+        const stampBounds = stamp.getBoundingClientRect();
+        if (stampBounds.left < bounds.left || stampBounds.right > bounds.right) throw Error('Stamp exceeds receipt width');
+        // Overlap with dividers is deliberate. Labels and values remain above the stamp.
+        for (const label of d.querySelectorAll('.totals-breakdown .line > span, .grand > span')) {
+          if (style(label).zIndex !== '1' || style(label).backgroundColor !== 'rgb(255, 255, 255)') throw Error('Stamp can obscure totals');
         }
         const totalHeight = bounds.height;
         const totalTop = grand.top;
