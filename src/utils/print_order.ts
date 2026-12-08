@@ -51,7 +51,7 @@ const STYLES = `
   .totals-breakdown .line { display: grid; grid-template-columns: minmax(0,1fr) 28mm minmax(0,1fr); gap: 0; margin-top: 0; }
   .totals-breakdown .line span:first-child { overflow-wrap: anywhere; }
   .totals-breakdown .line span:last-child { grid-column: 3; overflow-wrap: anywhere; }
-  .stamp { position: absolute; top: 50%; left: 50%; z-index: 1; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 25mm; padding: 2.3mm 1.65mm; border: 1.5px solid #000; border-radius: 1mm; transform: translate(-50%, -50%) rotate(-12deg); text-align: center; text-transform: uppercase; white-space: nowrap; opacity: .72; }
+  .stamp { position: absolute; top: 50%; left: 50%; z-index: 1; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 25mm; padding: 2.6mm 1.65mm 2.3mm; border: 1.5px solid #000; border-radius: 1mm; transform: translate(-50%, -50%) rotate(-12deg); text-align: center; text-transform: uppercase; white-space: nowrap; opacity: .72; }
   .totals > .line { position: relative; z-index: 1; }
   .stamp b { display: block; font-size: 17px; line-height: 1; letter-spacing: 0.10em; }
   .stamp span { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; line-height: 1; white-space: nowrap; }
@@ -156,7 +156,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
       </div>`
     : '';
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt .head { gap: 1.5mm; } .receipt .logo { max-width: 14mm; max-height: 14mm; } .receipt .name { font-size: 13px; } .receipt .small { font-size: 10px; } .token b { font-size: 18px; } .totals-breakdown { min-height: 13mm; } .totals-breakdown .line { grid-template-columns: minmax(0,1fr) 22mm minmax(0,1fr); } .stamp { width: 19mm; padding: 2mm 1.25mm; border-width: 1.5px; } .stamp b { font-size: 14px; } .stamp span { font-size: 8px; }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt .head { gap: 1.5mm; } .receipt .logo { max-width: 14mm; max-height: 14mm; } .receipt .name { font-size: 13px; } .receipt .small { font-size: 10px; } .token b { font-size: 18px; } .totals-breakdown { min-height: 13mm; } .totals-breakdown .line { grid-template-columns: minmax(0,1fr) 22mm minmax(0,1fr); } .stamp { width: 19mm; padding: 2.3mm 1.25mm 2mm; border-width: 1.5px; } .stamp b { font-size: 14px; } .stamp span { font-size: 8px; }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
     <body class="${kind}">
       <div class="head center">${header.filter(Boolean).join('')}</div>
       <hr class="rule">
