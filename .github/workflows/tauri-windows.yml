@@ -299,7 +299,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: ubaidbadar/restora-backend
-          ref: f6ed5221bf0e5c04327619e57c7585c9eb33efcb
+          ref: d9da27c1c9cccc715042ff7cb20cb9666ba2f7f8
           path: .qa-backend
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2

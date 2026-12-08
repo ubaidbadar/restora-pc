@@ -1,5 +1,6 @@
 import type FormComponentProps from '../../types/form_component_props';
 import Input from '../../ui/input';
+import Toggle from '../../ui/toggle';
 import fieldError from '../../utils/field_error';
 import LogoField from '../../components/logo_field';
 
@@ -23,6 +24,10 @@ export default function RestaurantFields(props: FormComponentProps) {
           <Input label="STRN" inputMode="text" autoComplete="off" {...register('receipt.strn')} error={fieldError(errors, 'receipt.strn')} />
         </div>
         <Input label="Closing line" dir="auto" placeholder="Thank you for visiting. We appreciate your feedback." {...register('receipt.footer')} error={fieldError(errors, 'receipt.footer')} />
+        <div className="flex flex-col gap-1">
+          <Toggle label="Invoice verification QR" aria-describedby="receipt-qr-help" {...register('receipt.showVerificationQr')} error={fieldError(errors, 'receipt.showVerificationQr')} />
+          <p id="receipt-qr-help" className="text-sm text-muted">Let customers scan printed invoices to verify them online. Off by default.</p>
+        </div>
       </fieldset>
     </div>
   );
