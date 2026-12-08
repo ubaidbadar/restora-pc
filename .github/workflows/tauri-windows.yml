@@ -182,6 +182,10 @@ jobs:
           $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*setup.exe')
           if ($setup.Count -ne 1) { throw "Expected exactly one Restora installer; found $($setup.Count)" }
           $setup | Select-Object Name, Length
+          python -m pip install pefile
+          if ($LASTEXITCODE -ne 0) { throw 'PE icon verification dependency unavailable' }
+          python scripts/verify-windows-icon.py src-tauri/icons/icon.ico $setup[0].FullName src-tauri/target/release/restora-pos.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Restora icon is missing from the Windows executable' }
       - name: Upload Windows test installer
         uses: actions/upload-artifact@v5
         with:
