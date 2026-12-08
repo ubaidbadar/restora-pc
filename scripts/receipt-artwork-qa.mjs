@@ -47,6 +47,12 @@ try {
       const remote = await renderReceiptPng(order, width, { ...header, logo: 'https://pub-test.r2.dev/r_qa/logos/logo.png' }, bytes);
       const missing = await renderReceiptPng(order, width, { ...header, logo: undefined });
       if (remote.length < 1000 || missing.length < 1000) throw Error('Logo receipt rendering failed');
+      const offlineLogo = await renderReceiptPng(order, width, { ...header, logo: 'https://unavailable.invalid/logo.png' });
+      const corruptLogo = await renderReceiptPng(order, width, header, [1, 2, 3]);
+      if (offlineLogo.length < 1000 || corruptLogo.length < 1000) throw Error('An unavailable logo blocked the receipt');
+      const shortOrder = { ...order, items: [{ itemId: '1', name: 'Doodh Patti', qty: 1, price: 100 }, { itemId: '2', name: 'Chicken Tikka', qty: 1, price: 420 }], subtotal: 520, taxRate: 5, tax: 26, total: 546, paymentMethod: 'bank' };
+      const shortReceipt = await renderReceiptPng(shortOrder, width, { ...header, showVerificationQr: false });
+      if (shortReceipt.length < 1000) throw Error('Short bank-paid receipt did not render');
       const html = buildPrintHtml(order, 'receipt', width, header);
       const doc = new DOMParser().parseFromString(html, 'text/html');
       if (doc.querySelectorAll('th').length !== 4 || !doc.querySelector('.stamp') || !doc.querySelector('.logo') ||

@@ -41,11 +41,12 @@ async function embeddedLogo(source: string | undefined, bytes?: number[]): Promi
 
 /** Use the browser receipt markup/CSS for silent native receipt printing. */
 export async function renderReceiptPng(order: Order, width: 32 | 48, header: ReceiptHeader, logoData?: number[]): Promise<number[]> {
-  const logo = await embeddedLogo(header.logo, logoData);
-  if (header.logo && !logo) throw new Error('Restaurant logo unavailable. Reconnect and retry printing.');
+  // A decorative logo must never prevent the financial receipt from printing.
+  // Keep the exact approved layout whenever the logo is available.
+  const logo = await embeddedLogo(header.logo, logoData).catch(() => undefined);
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
-  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:80mm;height:1px;border:0;visibility:hidden';
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + (width === 32 ? 48 : 72) + 'mm;height:1px;border:0;visibility:hidden';
   frame.srcdoc = buildPrintHtml(order, 'receipt', width, { ...header, logo });
   try {
     await new Promise<void>((resolve, reject) => {

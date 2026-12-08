@@ -30,8 +30,21 @@ describe('native printing', () => {
   it('does not send a broken receipt to the printer when artwork generation fails', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
     vi.mocked(renderReceiptPng).mockRejectedValueOnce(new Error('Rendering failed'));
-    expect(await printOnThisPc(order, 'receipt', 'r1')).toBe(false);
+    const report = vi.fn();
+    expect(await printOnThisPc(order, 'receipt', 'r1', report)).toBe(false);
+    expect(report).toHaveBeenCalledWith('Rendering failed');
     expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'native_print')).toBe(false);
+  });
+  it('reports the actual Windows submission error without retrying the print', async () => {
+    Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === 'native_printer_width') return 48;
+      throw new Error('Windows printer rejected the page');
+    });
+    const report = vi.fn();
+    expect(await printOnThisPc(order, 'receipt', 'r2', report)).toBe(false);
+    expect(report).toHaveBeenCalledWith('Windows printer rejected the page');
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'native_print')).toHaveLength(1);
   });
   it('native printing uses IPC and stable order key', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
