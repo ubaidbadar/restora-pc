@@ -128,11 +128,11 @@ fn configured_receipt_dc(printer: &windows::core::HSTRING, height: i16) -> windo
     // gets a job-specific length, and its width comes from the actual driver.
     if dpi > 0 && physical > 0 {
         let width = (i64::from(physical) * 254 / i64::from(dpi)) as i16;
-        if (400..=1000).contains(&width) {
-            if let Some(custom) = receipt_dc(printer, width, height) {
-                let _ = unsafe { DeleteDC(dc) };
-                return custom;
-            }
+        if (400..=1000).contains(&width)
+            && let Some(custom) = receipt_dc(printer, width, height)
+        {
+            let _ = unsafe { DeleteDC(dc) };
+            return custom;
         }
     }
     dc
