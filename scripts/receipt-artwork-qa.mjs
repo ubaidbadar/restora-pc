@@ -84,7 +84,20 @@ try {
         if (stampStyle.borderTopStyle !== 'solid' || stampStyle.borderTopWidth !== stampStyle.borderBottomWidth) throw Error('Stamp must use one balanced outline');
         if (stampStyle.paddingTop !== stampStyle.paddingBottom || stampStyle.paddingLeft !== stampStyle.paddingRight || parseFloat(stampStyle.paddingLeft) < 3) throw Error('Stamp padding is uneven or too narrow');
         if (parseFloat(stampStyle.opacity) >= .88) throw Error('Stamp opacity not reduced');
+        if (Math.abs(logoBounds.left - bounds.left) > 1 || nameBounds.left - logoBounds.right > 6) throw Error('Logo not flush left or header gap too wide');
+        const spacing = 1.5 * 96 / 25.4;
+        const near = value => Math.abs(parseFloat(value) - spacing) < .1;
+        const style = el => d.defaultView.getComputedStyle(el);
+        for (const rule of d.querySelectorAll('.rule')) {
+          if (!near(style(rule).marginTop) || !near(style(rule).marginBottom)) throw Error('Dashed divider spacing differs');
+        }
+        if (!near(style(d.querySelector('th')).paddingBottom) || !near(style(d.querySelector('tbody td')).paddingTop) ||
+            !near(style(d.querySelector('.grand')).marginTop) || !near(style(d.querySelector('.grand')).paddingTop)) throw Error('Solid divider spacing differs');
+        if (parseFloat(stampStyle.paddingTop) < (width === 32 ? 5 : 6)) throw Error('Stamp needs more vertical padding');
         const stampBounds = stamp.getBoundingClientRect();
+        const grand = d.querySelector('.grand').getBoundingClientRect();
+        const lastRule = Array.from(d.querySelectorAll('.rule')).at(-1).getBoundingClientRect();
+        if (stampBounds.bottom >= grand.top || stampBounds.top <= lastRule.bottom) throw Error('Stamp touches divider');
         const rows = d.querySelectorAll('.totals-breakdown .line');
         for (const row of rows) {
           const label = row.firstElementChild.getBoundingClientRect();
