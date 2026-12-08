@@ -3,9 +3,8 @@ import useAuthStore from '../store/auth_store';
 import type Menu from '../types/menu';
 import type Order from '../types/order';
 import type Printer from '../types/printer';
-import { desktopPrintScope, loadDesktopConnection } from './desktop_print_connection';
+import { desktopPrintScope, loadPrinterAssignments, listWindowsPrinters } from './desktop_print_connection';
 import { invoke } from '@tauri-apps/api/core';
-import { getPrinterModes, getLocalPrinter, getLocalPrintOptions } from './printer_mode';
 import receiptLogo from './receipt_logo';
 import { renderReceiptPng } from './receipt_raster';
 
@@ -37,13 +36,14 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
       showVerificationQr: receipt?.showVerificationQr === true,
     };
     const logoData = kind === 'receipt' ? await receiptLogo(header.logo, workplace?.restaurant._id ?? '') : undefined;
-    const connection = await loadDesktopConnection(scope).catch(() => null);
-    if (connection === null) return false;
+    const inventory = await Promise.all([loadPrinterAssignments(scope), listWindowsPrinters()]).catch(() => null);
+    if (!inventory) return false;
+    const [assignments, printers] = inventory;
     if (desktopPrintScope() !== scope) return false;
-    const selected = connection?.printers.filter(p => p.present && p.prints.includes(kind));
+    const selected = assignments.filter(p => p.prints.includes(kind));
     const menu = getCache.get(getCache.keyOf('/menu')) as Menu | undefined;
-    const destinations: (Printer | undefined)[] = connection ? selected ?? [] : [undefined];
-    const localOptions = getLocalPrintOptions(kind);
+    const fallback = printers.find(p => p.isDefault);
+    const destinations: (Printer | undefined)[] = selected.length ? selected : fallback ? [undefined] : [];
     const orderKey = key ?? `${order._id}~manual-${crypto.randomUUID()}`;
     let sent = false;
     let failed = false;
@@ -54,7 +54,9 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
       if (desktopPrintScope() !== scope) return false;
       if (!items.length) continue;
       try {
-        const width = printer?.width ?? localOptions.width;
+        const name = printer?.systemName ?? fallback?.name;
+        if (!name || !printers.some(p => p.name === name)) { failed = true; continue; }
+        const width = await invoke<32 | 48>('native_printer_width', { printer: name });
         const receiptPng = kind === 'receipt' ? await renderReceiptPng(order, width, header, logoData) : undefined;
         if (desktopPrintScope() !== scope) return false;
         await invoke('native_print', {
@@ -63,12 +65,11 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           orderKey,
           kind,
           order: { ...order, items },
-          printer: printer?.systemName ?? getLocalPrinter(kind),
-          printerModes: getPrinterModes(),
+          printer: name,
           header,
           receiptPng,
           width,
-          copies: printer?.copies ?? localOptions.copies,
+          copies: 1,
         },
       });
         sent = true;

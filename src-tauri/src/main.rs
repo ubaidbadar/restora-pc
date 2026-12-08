@@ -34,6 +34,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             native_printers::native_printers,
+            native_printers::native_printer_width,
             native_printers::native_print,
             native_printers::native_desktop_ready,
             native_printers::native_receipt_logo,

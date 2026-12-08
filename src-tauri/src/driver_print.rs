@@ -98,6 +98,47 @@ fn required_paper_height(content: &[Block], columns: usize) -> i16 {
 }
 
 #[cfg(windows)]
+pub fn configured_columns(printer: &str) -> Result<usize, String> {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::core::{HSTRING, PCWSTR, w};
+    let name = HSTRING::from(printer);
+    let dc = unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) };
+    if dc.is_invalid() { return Err("Cannot read Windows printer settings".into()); }
+    let dpi = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
+    let printable = unsafe { GetDeviceCaps(Some(dc), HORZRES) };
+    let _ = unsafe { DeleteDC(dc) };
+    if dpi <= 0 || printable <= 0 { return Err("Invalid Windows paper settings".into()); }
+    Ok(if i64::from(printable) * 254 < i64::from(dpi) * 600 { 32 } else { 48 })
+}
+
+#[cfg(not(windows))]
+pub fn configured_columns(_printer: &str) -> Result<usize, String> {
+    Err("Windows printing requires Windows".into())
+}
+
+#[cfg(windows)]
+fn configured_receipt_dc(printer: &windows::core::HSTRING, height: i16) -> windows::Win32::Graphics::Gdi::HDC {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::core::{PCWSTR, w};
+    let dc = unsafe { CreateDCW(w!("WINSPOOL"), printer, PCWSTR::null(), None) };
+    if dc.is_invalid() { return dc; }
+    let dpi = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
+    let physical = unsafe { GetDeviceCaps(Some(dc), PHYSICALWIDTH) };
+    // Fixed-sheet printers keep their selected Windows form. Only narrow media
+    // gets a job-specific length, and its width comes from the actual driver.
+    if dpi > 0 && physical > 0 {
+        let width = (i64::from(physical) * 254 / i64::from(dpi)) as i16;
+        if (400..=1000).contains(&width) {
+            if let Some(custom) = receipt_dc(printer, width, height) {
+                let _ = unsafe { DeleteDC(dc) };
+                return custom;
+            }
+        }
+    }
+    dc
+}
+
+#[cfg(windows)]
 fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16) -> Option<windows::Win32::Graphics::Gdi::HDC> {
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Graphics::Printing::{ClosePrinter, DocumentPropertiesW, OpenPrinterW, PRINTER_HANDLE};
@@ -225,12 +266,10 @@ fn print(printer: &str, bytes: &[u8], columns: usize, output: Option<&str>) -> R
     }
     let name = HSTRING::from(printer);
     let output = output.map(HSTRING::from);
-    let paper_width = if columns == 32 { 580 } else { 800 };
     let paper_height = required_paper_height(&content, columns);
     // The driver's validated job-specific DEVMODE avoids changing any global printer preferences.
     // Some fixed-sheet drivers reject custom media; preserve working printing on those devices.
-    let dc = receipt_dc(&name, paper_width, paper_height)
-        .unwrap_or_else(|| unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) });
+    let dc = configured_receipt_dc(&name, paper_height);
     if dc.is_invalid() {
         return Err("Cannot open the Windows printer driver".into());
     }
@@ -542,11 +581,9 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
     let name = HSTRING::from(printer);
     let output = output.map(HSTRING::from);
     let content_mm = if columns == 32 { 48.0 } else { 72.0 };
-    let paper_width = if columns == 32 { 580 } else { 800 };
     let height_mm = content_mm * f64::from(image.height()) / f64::from(image.width());
     let paper_height = ((height_mm + 2.0) * 10.0).ceil().clamp(300.0, 30000.0) as i16;
-    let dc = receipt_dc(&name, paper_width, paper_height)
-        .unwrap_or_else(|| unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) });
+    let dc = configured_receipt_dc(&name, paper_height);
     if dc.is_invalid() { return Err("Cannot open Windows printer driver".into()); }
     let result = (|| {
         let dx = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };

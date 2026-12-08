@@ -7,7 +7,7 @@ import offlineDb from './offline_db';
 import type PrintAgent from '../types/print_agent';
 import type Printer from '../types/printer';
 import type Order from '../types/order';
-import { getPrinterModes } from './printer_mode';
+import can from '@shared/can';
 import receiptLogo from './receipt_logo';
 import { renderReceiptPng } from './receipt_raster';
 import type { ReceiptHeader } from './print_order';
@@ -34,6 +34,8 @@ export interface CloudPrintJob {
 const client = axios.create({ baseURL: `${apiOrigin}/api/v1/print-agent`, timeout: 15000, withCredentials: false });
 const connections = new Map<string, DesktopConnection>();
 const polling = new Set<string>();
+const pendingKey = (scope: string) => `desktop-print-assignments:${scope}`;
+const pending = new Map<string, Printer[]>();
 const storageKey = (scope: string) => `desktop-print:${scope}`;
 export const desktopPrintScope = () => {
   const me = useAuthStore.getState().me;
@@ -54,12 +56,35 @@ async function save(scope: string, connection: DesktopConnection) {
   await offlineDb.set(storageKey(scope), connection);
   connections.set(scope, connection);
 }
+async function pendingAssignments(scope: string): Promise<Printer[]> {
+  if (!pending.has(scope)) {
+    const saved = await offlineDb.get<Printer[]>(pendingKey(scope));
+    if (!pending.has(scope)) pending.set(scope, saved ?? []);
+  }
+  return pending.get(scope) ?? [];
+}
+export async function loadPrinterAssignments(scope: string): Promise<Printer[]> {
+  const [connection, edits] = await Promise.all([loadDesktopConnection(scope), pendingAssignments(scope)]);
+  return [...(connection?.printers ?? []).filter(p => !edits.some(e => e.systemName === p.systemName)), ...edits];
+}
+export async function savePrinterAssignment(scope: string, name: string, values: Pick<Printer, 'prints' | 'categoryIds'>) {
+  if (!scope || desktopPrintScope() !== scope || !can(useAuthStore.getState().me?.workplace, 'devices:manage')) throw Error('Printing permission required');
+  if (!(await listWindowsPrinters()).some(p => p.name === name)) throw Error('Printer is no longer installed');
+  const saved = await loadPrinterAssignments(scope);
+  if (desktopPrintScope() !== scope) throw Error('Restaurant changed');
+  const old = saved.find(p => p.systemName === name);
+  const edit: Printer = { systemName: name, label: old?.label ?? name.slice(0, 30), present: true, width: old?.width ?? 48, copies: old?.copies ?? 1, prints: values.prints, categoryIds: values.prints.includes('kitchen') ? values.categoryIds : [] };
+  const edits = [...(await pendingAssignments(scope)).filter(p => p.systemName !== name), edit];
+  if (desktopPrintScope() !== scope) throw Error('Restaurant changed');
+  if (await offlineDb.set(pendingKey(scope), edits) === undefined) throw Error('Could not save printing preferences on this PC');
+  pending.set(scope, edits);
+}
 export async function connectDesktopPrinting(name: string) {
   const scope = desktopPrintScope();
   const branchId = useAuthStore.getState().me?.workplace?.branch?._id;
   if (!scope || !branchId) throw new Error('Select your restaurant branch first');
   const printers = (await listWindowsPrinters()).map(p => p.name);
-  if (!printers.length) throw new Error('Install a Windows thermal printer first');
+  if (!printers.length) throw new Error('Install a Windows printer first');
   if (desktopPrintScope() !== scope) throw new Error('Restaurant changed during connection');
   const { data: agent } = await api.post<PrintAgent>('/print-agents', { name, client: 'desktop' });
   if (desktopPrintScope() !== scope) throw new Error('Restaurant changed during connection');
@@ -81,20 +106,40 @@ export async function pollDesktopPrinting(scope: string, active: () => boolean) 
   }
 }
 async function pollConnectedDesktop(scope: string, active: () => boolean) {
-  const connection = await loadDesktopConnection(scope);
+  let connection = await loadDesktopConnection(scope);
+  if (!active() || desktopPrintScope() !== scope) return;
+  const edits = await pendingAssignments(scope);
+  if (!connection && edits.length && can(useAuthStore.getState().me?.workplace, 'devices:manage')) {
+    try { connection = await connectDesktopPrinting('Restora PC'); } catch { return; }
+  }
   if (!connection || !active() || desktopPrintScope() !== scope) return;
+  const linked = connection;
   const options = { headers: { Authorization: `Bearer ${connection.token}` } };
-  const current = () => active() && desktopPrintScope() === scope && connections.get(scope)?.token === connection.token;
+  const current = () => active() && desktopPrintScope() === scope && connections.get(scope)?.token === linked.token;
   try {
     const printers = (await listWindowsPrinters()).map(p => p.name);
     if (!current()) return;
     const { data: inventory } = await client.put<{ printers: Printer[] }>('/printers', { printers, version: 'desktop-0.2.0' }, options);
     if (!current()) return;
-    await save(scope, { ...connection, printers: inventory.printers });
+    let configured = inventory.printers;
+    if (edits.length && can(useAuthStore.getState().me?.workplace, 'devices:manage')) {
+      for (const edit of edits) {
+        if (!current() || !printers.includes(edit.systemName)) continue;
+        const { data: updated } = await api.patch<PrintAgent>(`/print-agents/${linked.agentId}/printers/${encodeURIComponent(edit.systemName)}`, {
+          label: edit.label, prints: edit.prints, categoryIds: edit.categoryIds, width: edit.width, copies: edit.copies,
+        });
+        if (!current()) return;
+        configured = updated.printers;
+        const remaining = (await pendingAssignments(scope)).filter(p => p !== edit);
+        pending.set(scope, remaining);
+        await offlineDb.set(pendingKey(scope), remaining);
+      }
+    }
+    await save(scope, { ...linked, printers: configured });
     const { data: jobs } = await client.get<CloudPrintJob[]>('/jobs', options);
     for (const job of jobs) {
       if (!current()) break;
-      if (job.order.branchId !== connection.branchId || !inventory.printers.some(p => p.systemName === job.printer && p.present && p.prints.includes(job.kind))) continue;
+      if (job.order.branchId !== connection.branchId || !configured.some(p => p.systemName === job.printer && p.present && p.prints.includes(job.kind))) continue;
       // Keep retryable failures queued, and acknowledge only after native durable journal submission.
       // Retried jobs use the same key, printer and copy index after an acknowledgement loss.
       try {
@@ -113,9 +158,10 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
           showVerificationQr: job.header.showVerificationQr === true,
         };
         const logoData = job.kind === 'receipt' ? await receiptLogo(header.logo, restaurant?._id ?? '') : undefined;
-        const receiptPng = job.kind === 'receipt' ? await renderReceiptPng(job.order, job.width, header, logoData) : undefined;
+        const width = await invoke<32 | 48>('native_printer_width', { printer: job.printer });
+        const receiptPng = job.kind === 'receipt' ? await renderReceiptPng(job.order, width, header, logoData) : undefined;
         if (!current()) break;
-        await invoke('native_print', { request: { ...job, branchId: connection.branchId, printerModes: getPrinterModes(), receiptPng } });
+        await invoke('native_print', { request: { ...job, branchId: linked.branchId, width, copies: 1, receiptPng } });
       } catch {
         continue;
       }
