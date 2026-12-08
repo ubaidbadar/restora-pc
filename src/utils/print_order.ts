@@ -50,7 +50,7 @@ const STYLES = `
   .stamp { position: absolute; top: 50%; left: 50%; z-index: 1; pointer-events: none; width: 19mm; padding: 1mm 0.8mm; border: 3px double #000; border-radius: 1mm; transform: translate(-50%, -50%) rotate(-10deg); text-align: center; text-transform: uppercase; white-space: nowrap; opacity: .88; }
   .totals > .line { position: relative; z-index: 1; }
   .stamp b { display: block; font-size: 15px; line-height: 1.05; letter-spacing: 0.12em; }
-  .stamp span { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; }
+  .stamp span { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.1; white-space: normal; overflow-wrap: anywhere; }
   .footer { margin-top: 3mm; }
   .footer p + p { margin-top: 1mm; }
   .verification { margin-top: 3mm; overflow-wrap: anywhere; }
