@@ -22,12 +22,14 @@ const STYLES = `
   .center { text-align: center; }
   .small { font-size: 11px; color: #000; }
   .receipt { padding-top: 1mm; padding-bottom: 2mm; }
-  .receipt .head { display: flex; align-items: center; gap: 3mm; text-align: left; }
-  .receipt .logo { display: block; width: 24mm; max-height: 18mm; object-fit: contain; flex-shrink: 0; filter: grayscale(1); }
+  .receipt .head { display: flex; align-items: center; gap: 1.5mm; text-align: left; }
+  .receipt .logo { display: block; width: auto; height: auto; max-width: 18mm; max-height: 18mm; object-fit: contain; object-position: left center; flex-shrink: 0; filter: grayscale(1); }
   .head-details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .name { font-size: 16px; font-weight: 700; }
-  .head p + p { margin-top: 0.5mm; }
+  .head p + p { margin-top: 0.25mm; }
   .rule { margin: 3mm 0; border: 0; border-top: 1px dashed #000; }
+  .receipt { --divider-gap: 1.5mm; }
+  .receipt .rule { margin: var(--divider-gap) 0; }
   .token { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; }
   .token b { font-size: 22px; }
   .line { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; margin-top: 0.5mm; }
@@ -36,22 +38,24 @@ const STYLES = `
   table { width: 100%; border-collapse: collapse; }
   th { padding-bottom: 1mm; border-bottom: 1px solid #000; font-size: 11px; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.04em; }
   td { padding: 1.5mm 0 0; vertical-align: top; }
+  .receipt th { padding-bottom: var(--divider-gap); }
+  .receipt tbody tr:first-child td { padding-top: var(--divider-gap); }
   .num { padding-left: 3.5mm; text-align: right; white-space: nowrap; }
   small { display: block; color: #000; font-size: 11px; }
   .note { font-style: italic; }
   .totals .line span:first-child { color: #000; }
-  .grand { margin-top: 1.5mm; padding-top: 1.5mm; border-top: 2px solid #000; font-size: 16px; font-weight: 700; }
+  .grand { margin-top: var(--divider-gap, 1.5mm); padding-top: var(--divider-gap, 1.5mm); border-top: 2px solid #000; font-size: 16px; font-weight: 700; }
   .totals { position: relative; isolation: isolate; }
   /* The central lane exists independently of the stamp, keeping totals readable. */
-  .totals-breakdown { position: relative; }
-  .totals-breakdown .line { display: grid; grid-template-columns: minmax(0,1fr) 27mm minmax(0,1fr); gap: 0; }
+  .totals-breakdown { position: relative; min-height: 14mm; display: flex; flex-direction: column; justify-content: center; gap: 0.5mm; }
+  .totals-breakdown .line { display: grid; grid-template-columns: minmax(0,1fr) 27mm minmax(0,1fr); gap: 0; margin-top: 0; }
   .totals-breakdown .line span:first-child { overflow-wrap: anywhere; }
   .totals-breakdown .line span:last-child { grid-column: 3; overflow-wrap: anywhere; }
-  .stamp { position: absolute; top: 50%; left: 50%; z-index: 1; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 24mm; padding: 1.1mm 1.4mm; border: 1.5px solid #000; border-radius: 1mm; transform: translate(-50%, -50%) rotate(-12deg); text-align: center; text-transform: uppercase; white-space: nowrap; opacity: .72; }
+  .stamp { position: absolute; top: 50%; left: 50%; z-index: 1; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 24mm; padding: 1.7mm 1.4mm; border: 1.5px solid #000; border-radius: 1mm; transform: translate(-50%, -50%) rotate(-12deg); text-align: center; text-transform: uppercase; white-space: nowrap; opacity: .72; }
   .totals > .line { position: relative; z-index: 1; }
   .stamp b { display: block; font-size: 17px; line-height: 1; letter-spacing: 0.10em; }
   .stamp span { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; line-height: 1; white-space: nowrap; }
-  .footer { margin-top: 3mm; }
+  .footer { margin-top: 2mm; }
   .footer p + p { margin-top: 1mm; }
   .verification { margin-top: 3mm; overflow-wrap: anywhere; }
   .verification svg { display: block; width: 30mm; height: 30mm; margin: 0 auto 1mm; }
@@ -152,7 +156,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
       </div>`
     : '';
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt .head { gap: 2mm; } .receipt .logo { width: 15mm; max-height: 14mm; } .receipt .name { font-size: 13px; } .receipt .small { font-size: 10px; } .token b { font-size: 18px; } .totals-breakdown .line { grid-template-columns: minmax(0,1fr) 21mm minmax(0,1fr); } .stamp { width: 18mm; padding: 0.9mm 1mm; border-width: 1.5px; } .stamp b { font-size: 14px; } .stamp span { font-size: 8px; }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt .head { gap: 1.5mm; } .receipt .logo { max-width: 14mm; max-height: 14mm; } .receipt .name { font-size: 13px; } .receipt .small { font-size: 10px; } .token b { font-size: 18px; } .totals-breakdown { min-height: 12mm; } .totals-breakdown .line { grid-template-columns: minmax(0,1fr) 21mm minmax(0,1fr); } .stamp { width: 18mm; padding: 1.4mm 1mm; border-width: 1.5px; } .stamp b { font-size: 14px; } .stamp span { font-size: 8px; }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
     <body class="${kind}">
       <div class="head center">${header.filter(Boolean).join('')}</div>
       <hr class="rule">
