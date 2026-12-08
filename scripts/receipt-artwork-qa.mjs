@@ -82,7 +82,7 @@ try {
         if (d.defaultView.getComputedStyle(stamp).position !== 'absolute') throw Error('Paid stamp is not absolute');
         const stampStyle = d.defaultView.getComputedStyle(stamp);
         if (stampStyle.borderTopStyle !== 'solid' || stampStyle.borderTopWidth !== stampStyle.borderBottomWidth) throw Error('Stamp must use one balanced outline');
-        if (stampStyle.paddingTop !== stampStyle.paddingBottom || stampStyle.paddingLeft !== stampStyle.paddingRight || parseFloat(stampStyle.paddingLeft) < 3) throw Error('Stamp padding is uneven or too narrow');
+        if (Math.abs(parseFloat(stampStyle.paddingTop) - parseFloat(stampStyle.paddingBottom) - 0.3 * 96 / 25.4) > .1 || stampStyle.paddingLeft !== stampStyle.paddingRight || parseFloat(stampStyle.paddingLeft) < 3) throw Error('Stamp padding does not match the requested extra top clearance');
         if (parseFloat(stampStyle.opacity) >= .88) throw Error('Stamp opacity not reduced');
         if (Math.abs(logoBounds.left - bounds.left) > 1 || nameBounds.left - logoBounds.right > 6) throw Error('Logo not flush left or header gap too wide');
         const spacing = 1.5 * 96 / 25.4;
