@@ -63,6 +63,10 @@ try {
       for (const change of [{ pendingSync: true }, { paymentPendingSync: true }, { status: 'cancelled' }]) {
         if (parse(buildPrintHtml({ ...order, ...change }, 'receipt', width, header)).querySelector('.stamp')) throw Error('Invalid paid stamp');
       }
+      const unpaid = parse(buildPrintHtml({ ...order, paymentStatus: 'unpaid', paymentMethod: undefined }, 'receipt', width, header));
+      if (unpaid.querySelector('.stamp') || /\bUNPAID\b/.test(unpaid.body.textContent)) throw Error('Unpaid invoice must have no payment stamp or label');
+      const cancelled = parse(buildPrintHtml({ ...order, status: 'cancelled' }, 'receipt', width, header));
+      if (!cancelled.body.textContent.includes('CANCELLED')) throw Error('Cancellation warning missing');
       const frame = document.createElement('iframe');
       frame.style.cssText = 'position:absolute;left:-10000px;width:80mm;height:1000px';
       frame.srcdoc = disabled;
@@ -76,6 +80,9 @@ try {
         const stamp = d.querySelector('.stamp');
         if (logoBounds.right > nameBounds.left || logoBounds.top - bounds.top > 12) throw Error('Logo header is not compact');
         if (d.defaultView.getComputedStyle(stamp).position !== 'absolute') throw Error('Paid stamp is not absolute');
+        const stampStyle = d.defaultView.getComputedStyle(stamp);
+        if (stampStyle.borderTopStyle !== 'solid' || stampStyle.borderTopWidth !== stampStyle.borderBottomWidth) throw Error('Stamp must use one balanced outline');
+        if (stampStyle.paddingTop !== stampStyle.paddingBottom || stampStyle.paddingLeft !== stampStyle.paddingRight || parseFloat(stampStyle.paddingLeft) < 3) throw Error('Stamp padding is uneven or too narrow');
         const stampBounds = stamp.getBoundingClientRect();
         const rows = d.querySelectorAll('.totals-breakdown .line');
         for (const row of rows) {
