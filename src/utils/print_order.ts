@@ -21,15 +21,9 @@ const STYLES = `
   p { margin: 0; }
   .center { text-align: center; }
   .small { font-size: 11px; color: #000; }
-  .receipt { padding-top: 1mm; padding-bottom: 2mm; }
-  .receipt .head { display: flex; align-items: center; gap: 1.5mm; text-align: left; }
-  .receipt .logo { display: block; width: auto; height: auto; max-width: 18mm; max-height: 18mm; object-fit: contain; object-position: left center; flex-shrink: 0; filter: grayscale(1); }
-  .head-details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .name { font-size: 16px; font-weight: 700; }
   .head p + p { margin-top: 0.25mm; }
   .rule { margin: 3mm 0; border: 0; border-top: 1px dashed #000; }
-  .receipt { --divider-gap: 1.5mm; }
-  .receipt .rule { margin: var(--divider-gap) 0; }
   .token { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; }
   .token b { font-size: 22px; }
   .line { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; margin-top: 0.5mm; }
@@ -38,24 +32,9 @@ const STYLES = `
   table { width: 100%; border-collapse: collapse; }
   th { padding-bottom: 1mm; border-bottom: 1px solid #000; font-size: 11px; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.04em; }
   td { padding: 1.5mm 0 0; vertical-align: top; }
-  .receipt th { padding-bottom: var(--divider-gap); }
-  .receipt tbody tr:first-child td { padding-top: var(--divider-gap); }
   .num { padding-left: 3.5mm; text-align: right; white-space: nowrap; }
   small { display: block; color: #000; font-size: 11px; }
   .note { font-style: italic; }
-  .totals .line span:first-child { color: #000; }
-  .grand { margin-top: var(--divider-gap, 1.5mm); padding-top: var(--divider-gap, 1.5mm); border-top: 2px solid #000; font-size: 16px; font-weight: 700; }
-  .totals { position: relative; isolation: isolate; }
-  /* The central lane exists independently of the stamp, keeping totals readable. */
-  .totals-breakdown { position: relative; min-height: 15mm; display: flex; flex-direction: column; justify-content: center; gap: 0.5mm; }
-  .totals-breakdown.has-stamp { min-height: 17mm; }
-  .totals-breakdown .line { display: grid; grid-template-columns: minmax(0,1fr) 28mm minmax(0,1fr); gap: 0; margin-top: 0; }
-  .totals-breakdown .line span:first-child { overflow-wrap: anywhere; }
-  .totals-breakdown .line span:last-child { grid-column: 3; overflow-wrap: anywhere; }
-  .stamp { position: absolute; top: 50%; left: 50%; z-index: 1; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 25mm; padding: 2.8mm 1.75mm 3.1mm; border: 1.5px solid #000; border-radius: 1mm; transform: translate(-50%, -50%) rotate(-12deg); text-align: center; text-transform: uppercase; white-space: nowrap; opacity: .72; }
-  .totals > .line { position: relative; z-index: 1; }
-  .stamp b { display: block; font-size: 17px; line-height: 1; letter-spacing: 0.10em; }
-  .stamp span { display: block; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; line-height: 1; white-space: nowrap; }
   .footer { margin-top: 2mm; }
   .footer p + p { margin-top: 1mm; }
   .verification { margin-top: 3mm; overflow-wrap: anywhere; }
@@ -63,6 +42,44 @@ const STYLES = `
   .kitchen td { padding-top: 2mm; font-size: 15px; }
   .kitchen small { font-size: 13px; color: #000; }
   .kitchen .qty { width: 10mm; font-weight: 700; }
+  /* Approved 580px preview, proportionally scaled to the actual printable roll. */
+  .receipt { --u: calc(72mm / 580); --divider-gap: calc(12 * var(--u)); --row-gap: var(--divider-gap); padding: calc(16 * var(--u)); font: calc(23 * var(--u))/1.15 Arial, sans-serif; color: #000; }
+  .receipt .head { display: flex; gap: calc(8 * var(--u)); text-align: left; }
+  .receipt .logo-slot { position: relative; width: calc(85 * var(--u)); flex: none; }
+  .receipt .logo { position: absolute; top: 0; left: 0; height: 100%; max-width: 100%; object-fit: contain; object-position: top left; filter: grayscale(1); }
+  .receipt .head-details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .receipt .name { font-size: calc(30 * var(--u)); line-height: 1.12; font-weight: 700; margin-bottom: calc(4 * var(--u)); }
+  .receipt .small, .receipt small { color: #000; font-size: calc(19 * var(--u)); }
+  .receipt .head .small { font-size: calc(20 * var(--u)); line-height: 1.2; margin: 0; }
+  .receipt .rule { margin: var(--divider-gap) 0; border-top: calc(2 * var(--u)) dashed #000; }
+  .receipt .order-details, .receipt .totals-breakdown { display: flex; flex-direction: column; gap: var(--row-gap); }
+  .receipt .line, .receipt .token { gap: calc(10 * var(--u)); margin: 0; line-height: 1.15; }
+  .receipt .line span, .receipt .token span { color: #000; overflow-wrap: anywhere; min-width: 0; }
+  .receipt .token b { font-size: calc(36 * var(--u)); line-height: 1; }
+  .receipt table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  .receipt col:nth-child(1) { width: 44%; }
+  .receipt col:nth-child(2) { width: 11%; }
+  .receipt col:nth-child(3) { width: 19%; }
+  .receipt col:nth-child(4) { width: 26%; }
+  .receipt th, .receipt td { text-align: right; padding: 0; line-height: 1.15; overflow-wrap: anywhere; white-space: normal; }
+  .receipt th:first-child, .receipt td:first-child { text-align: left; }
+  .receipt th { font-size: calc(20 * var(--u)); font-weight: 700; letter-spacing: 0; padding-bottom: var(--divider-gap); border-bottom: calc(2 * var(--u)) solid #000; }
+  .receipt tbody tr:first-child td { padding-top: var(--divider-gap); }
+  .receipt tbody tr + tr td { padding-top: var(--row-gap); }
+  .receipt .totals { position: relative; isolation: isolate; }
+  .receipt .totals-breakdown { position: relative; }
+  .receipt .grand { margin-top: var(--divider-gap); padding-top: var(--divider-gap); border-top: calc(3 * var(--u)) solid #000; font-size: calc(30 * var(--u)); font-weight: 700; line-height: 1.12; }
+  .receipt .stamp { position: absolute; left: 50%; top: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(6 * var(--u)); width: calc(218 * var(--u)); padding: calc(36 * var(--u)) calc(24 * var(--u)); border: calc(2 * var(--u)) solid transparent; border-radius: 0; opacity: .45; transform: translate(-50%, -50%) rotate(-12deg); pointer-events: none; white-space: nowrap; font-weight: 500; z-index: 0; }
+  /* Rectangular dots: five design pixels long, two thick, three apart. */
+  .receipt .stamp::before { --dash: calc(5 * var(--u)); --period: calc(8 * var(--u)); --thickness: calc(2 * var(--u)); content: ""; position: absolute; inset: calc(-2 * var(--u)); background: repeating-linear-gradient(to right, #000 0 var(--dash), transparent var(--dash) var(--period)) top left / 100% var(--thickness) no-repeat, repeating-linear-gradient(to right, #000 0 var(--dash), transparent var(--dash) var(--period)) bottom left / 100% var(--thickness) no-repeat, repeating-linear-gradient(to bottom, #000 0 var(--dash), transparent var(--dash) var(--period)) top left / var(--thickness) 100% no-repeat, repeating-linear-gradient(to bottom, #000 0 var(--dash), transparent var(--dash) var(--period)) top right / var(--thickness) 100% no-repeat; print-color-adjust: exact; -webkit-print-color-adjust: exact; pointer-events: none; }
+  .receipt .stamp b { font-size: calc(46 * var(--u)); line-height: 1; letter-spacing: calc(5 * var(--u)); font-weight: 500; }
+  .receipt .stamp span { font-size: calc(22 * var(--u)); line-height: 1; letter-spacing: calc(3 * var(--u)); font-weight: 500; }
+  .receipt .totals-breakdown .line, .receipt .grand { position: relative; z-index: 1; }
+  .receipt .totals-breakdown .line > span, .receipt .grand > span, .receipt td > span { position: relative; z-index: 1; background: #fff; }
+  .receipt .footer { margin-top: calc(24 * var(--u)); display: flex; flex-direction: column; gap: var(--row-gap); }
+  .receipt .footer p + p { margin: 0; }
+  .receipt .verification { margin-top: 0; }
+  .receipt .verification svg { max-width: 100%; height: auto; aspect-ratio: 1; }
 `;
 
 /**
@@ -102,7 +119,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
   };
   const header = isReceipt
     ? [
-        receiptHeader.logo && `<img class="logo" src="${escape(receiptHeader.logo.startsWith('/uploads/') ? 'https://restora.live' + receiptHeader.logo : receiptHeader.logo)}" alt="">`,
+        receiptHeader.logo && `<div class="logo-slot"><img class="logo" src="${escape(receiptHeader.logo.startsWith('/uploads/') ? 'https://restora.live' + receiptHeader.logo : receiptHeader.logo)}" alt=""></div>`,
         '<div class="head-details">',
         `<p class="name">${escape(receiptHeader.restaurant ?? '')}</p>`,
         receiptHeader.branch && `<p class="small">${escape(receiptHeader.branch)}</p>`,
@@ -127,19 +144,19 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
     .map((item) => {
       const extra = [lineDetails(item) && `<small>${escape(lineDetails(item))}</small>`, item.note && `<small class="note">“${escape(item.note)}”</small>`].filter(Boolean).join('');
       return isReceipt
-        ? `<tr><td>${escape(item.name)}${extra}</td><td class="num">${item.qty}</td><td class="num">${amount.format(item.price)}</td><td class="num">${amount.format(item.price * item.qty)}</td></tr>`
+        ? `<tr><td><span>${escape(item.name)}</span>${extra}</td><td class="num"><span>${item.qty}</span></td><td class="num"><span>${amount.format(item.price)}</span></td><td class="num"><span>${amount.format(item.price * item.qty)}</span></td></tr>`
         : `<tr><td class="qty">${item.qty}×</td><td>${escape(item.name)}${extra}</td></tr>`;
     })
     .join('');
   const columns = isReceipt ? '<th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th>' : '<th class="qty">Qty</th><th>Item</th>';
 
-  const stamp = order.paymentStatus === 'paid' && !order.paymentPendingSync && !order.pendingSync && order.status !== 'cancelled' && !order.cancellation ? `<div class="stamp"><b>Paid</b>${order.paymentMethod ? `<span>${order.paymentMethod === 'bank' ? 'Bank' : PAYMENT_LABELS[order.paymentMethod]}</span>` : ''}</div>` : '';
+  const stamp = order.paymentStatus === 'paid' && !order.paymentPendingSync && !order.pendingSync && order.status !== 'cancelled' && !order.cancellation ? `<div class="stamp" aria-hidden="true"><b>PAID</b>${order.paymentMethod ? `<span>${escape((order.paymentMethod === 'bank' ? 'Bank' : PAYMENT_LABELS[order.paymentMethod]).toUpperCase())}</span>` : ''}</div>` : '';
   const receiptStatus = order.status === 'cancelled' || order.cancellation ? 'CANCELLED' : order.paymentPendingSync ? 'PAYMENT AWAITING SYNC' : order.pendingSync && order.paymentStatus === 'paid' ? 'ORDER AWAITING SYNC' : order.paymentStatus === 'khata' ? 'ON ACCOUNT (KHATA)' : '';
   const printed = new Date().toISOString();
   const totals = isReceipt
     ? `<hr class="rule">
       <div class="totals">
-        <div class="totals-breakdown${stamp ? ' has-stamp' : ''}">
+        <div class="totals-breakdown">
         ${stamp}
         ${line('Subtotal', formatRs(order.subtotal))}
         ${order.discount ? line('Discount', `− ${formatRs(order.discount)}`) : ''}
@@ -157,14 +174,16 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
       </div>`
     : '';
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt .head { gap: 1.5mm; } .receipt .logo { max-width: 14mm; max-height: 14mm; } .receipt .name { font-size: 13px; } .receipt .small { font-size: 10px; } .token b { font-size: 18px; } .totals-breakdown { min-height: 13mm; } .totals-breakdown.has-stamp { min-height: 15mm; } .totals-breakdown .line { grid-template-columns: minmax(0,1fr) 22mm minmax(0,1fr); } .stamp { width: 19mm; padding: 2.5mm 1.3mm 2.8mm; border-width: 1.5px; } .stamp b { font-size: 14px; } .stamp span { font-size: 8px; }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt { --u: calc(48mm / 580); font-size: calc(23 * var(--u)); }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
     <body class="${kind}">
       <div class="head center">${header.filter(Boolean).join('')}</div>
       <hr class="rule">
+      ${isReceipt ? '<div class="order-details">' : ''}
       <div class="token"><b>#${escape(String(order.dailyToken))}</b><span>${escape(where)}</span></div>
       ${details}
+      ${isReceipt ? '</div>' : ''}
       <hr class="rule">
-      <table><thead><tr>${columns}</tr></thead><tbody>${rows}</tbody></table>
+      <table>${isReceipt ? '<colgroup><col><col><col><col></colgroup>' : ''}<thead><tr>${columns}</tr></thead><tbody>${rows}</tbody></table>
       ${totals}
     </body></html>`;
 }

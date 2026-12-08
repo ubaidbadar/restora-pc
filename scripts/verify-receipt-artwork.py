@@ -32,8 +32,8 @@ for width in (32, 48):
     assert disabled.height < native.height - native.width * 0.20, "Disabled QR still consumes paper"
     assert no_logo.height <= native.height, "Missing logo reserved extra space"
     # The square QA logo is at the left of the compact header.
-    logo = remote.crop((0, int(remote.width * 0.02), int(remote.width * 0.24), int(remote.width * 0.20)))
-    assert ImageStat.Stat(logo).mean[0] < 235, f"{width}: downloaded logo missing"
+    logo = remote.crop((int(remote.width * 0.027), int(remote.width * 0.027), int(remote.width * 0.174), int(remote.width * 0.15)))
+    assert logo.point(lambda p: 255 if p < 180 else 0).getbbox(), f"{width}: downloaded logo missing"
     compare(native, remote, f"{width}-column data/remote logo")
     compare(native, web, f"{width}-column native/browser")
 if len(sys.argv) > 2:
