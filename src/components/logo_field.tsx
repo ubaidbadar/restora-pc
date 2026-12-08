@@ -7,6 +7,9 @@ import toast from '../utils/toast';
 
 const MAX_BYTES = 1024 * 1024;
 
+/** What the server stores, plus SVG, which is turned into a PNG here. */
+const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
+
 /** Longest side of a logo drawn from an SVG: sharp on receipts and retina screens, small to store. */
 const SVG_SIZE = 512;
 
@@ -43,7 +46,7 @@ export default function LogoField({ control, setValue }: FormComponentProps) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) return toast.error('Pick an image file (PNG, JPG or SVG).');
+    if (!TYPES.includes(file.type)) return toast.error('Pick a PNG, JPG, WebP, GIF or SVG image.');
     if (file.size > MAX_BYTES) return toast.error('The logo must be 1 MB or smaller.');
     if (file.type === 'image/svg+xml') {
       return void svgToPng(file)
@@ -58,21 +61,22 @@ export default function LogoField({ control, setValue }: FormComponentProps) {
   return (
     <div className="flex flex-wrap items-center gap-4">
       <div className="grid size-20 shrink-0 aspect-square place-items-center overflow-hidden rounded-card border border-border bg-sunken">
-        {logo ? <img src={logo} alt="Restaurant logo" className="size-full aspect-square object-cover object-center" /> : <Store size={28} className="text-muted" aria-hidden="true" />}
+        {logo ? <img src={logo} alt="Restaurant logo" className="size-full aspect-square object-contain object-center" /> : <Store size={28} className="text-muted" aria-hidden="true" />}
       </div>
-      <div className="flex flex-col gap-2">
+      <div className="flex min-w-0 flex-1 basis-60 flex-col gap-2">
         <div className="flex flex-wrap gap-2">
           <Button as="label" variant="outline" icon={ImagePlus} className="cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus">
             {logo ? 'Change logo' : 'Upload logo'}
-            <input type="file" accept="image/*" className="sr-only" onChange={pick} />
+            <input type="file" accept={TYPES.join()} className="sr-only" onChange={pick} />
           </Button>
           {logo && (
-            <Button type="button" variant="ghost" icon={Trash2} onClick={() => setValue('logo', undefined, { shouldDirty: true })}>
+            // '' and not undefined: undefined is left out of the request, and the server then keeps the old logo.
+            <Button type="button" variant="ghost" icon={Trash2} onClick={() => setValue('logo', '', { shouldDirty: true })}>
               Remove
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted">Square PNG, JPG or SVG, up to 1 MB. Shown on receipts and in the app.</p>
+        <p className="text-xs text-muted">PNG, JPG, WebP, GIF or SVG, up to 1 MB. A square logo looks best.</p>
       </div>
     </div>
   );

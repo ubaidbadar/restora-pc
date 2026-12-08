@@ -69,7 +69,8 @@ export async function loadPrinterAssignments(scope: string): Promise<Printer[]> 
 }
 export async function savePrinterAssignment(scope: string, name: string, values: Pick<Printer, 'prints' | 'categoryIds'>) {
   if (!scope || desktopPrintScope() !== scope || !can(useAuthStore.getState().me?.workplace, 'devices:manage')) throw Error('Printing permission required');
-  if (!(await listWindowsPrinters()).some(p => p.name === name)) throw Error('Printer is no longer installed');
+  // Taking every job away stays possible for a printer that is gone.
+  if (values.prints.length && !(await listWindowsPrinters()).some(p => p.name === name)) throw Error('Printer is no longer installed');
   const saved = await loadPrinterAssignments(scope);
   if (desktopPrintScope() !== scope) throw Error('Restaurant changed');
   const old = saved.find(p => p.systemName === name);

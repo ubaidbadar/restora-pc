@@ -1,12 +1,16 @@
+import { Eye } from 'lucide-react';
 import type FormComponentProps from '../../types/form_component_props';
+import Button from '../../ui/button';
 import Input from '../../ui/input';
+import ModalOverlay from '../../ui/modal/modal';
 import Toggle from '../../ui/toggle';
 import fieldError from '../../utils/field_error';
 import LogoField from '../../components/logo_field';
+import ReceiptPreview from './receipt_preview';
 
 /** Logo, name and what customer receipts add. Phone, address and city are per branch (Settings → Branches), not here. */
 export default function RestaurantFields(props: FormComponentProps) {
-  const { register, errors } = props;
+  const { register, errors, control } = props;
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
@@ -23,11 +27,21 @@ export default function RestaurantFields(props: FormComponentProps) {
           <Input label="NTN" inputMode="text" autoComplete="off" {...register('receipt.ntn')} error={fieldError(errors, 'receipt.ntn')} />
           <Input label="STRN" inputMode="text" autoComplete="off" {...register('receipt.strn')} error={fieldError(errors, 'receipt.strn')} />
         </div>
-        <Input label="Closing line" dir="auto" placeholder="Thank you for visiting. We appreciate your feedback." {...register('receipt.footer')} error={fieldError(errors, 'receipt.footer')} />
+        <Input label="Closing line" dir="auto" placeholder="Thank you! Please come again." {...register('receipt.footer')} error={fieldError(errors, 'receipt.footer')} />
         <div className="flex flex-col gap-1">
           <Toggle label="Invoice verification QR" aria-describedby="receipt-qr-help" {...register('receipt.showVerificationQr')} error={fieldError(errors, 'receipt.showVerificationQr')} />
           <p id="receipt-qr-help" className="text-sm text-muted">Let customers scan printed invoices to verify them online. Off by default.</p>
         </div>
+        <ModalOverlay
+          title="Receipt preview"
+          component={({ open }) => (
+            <Button type="button" variant="outline" icon={Eye} onClick={open} className="self-start">
+              Preview receipt
+            </Button>
+          )}
+        >
+          <ReceiptPreview control={control} />
+        </ModalOverlay>
       </fieldset>
     </div>
   );

@@ -62,4 +62,17 @@ describe('native Windows printer settings', () => {
     expect(screen.queryByText(custom.name)).toBeNull();
     expect(screen.getByText(thermal.name)).toBeTruthy();
   });
+  it('says what the default printer takes, and lets a printer gone from Windows be removed', async () => {
+    const gone = { systemName: 'Old thermal', label: 'Old', prints: ['receipt' as const], categoryIds: [], present: false, width: 48 as const, copies: 1 };
+    vi.mocked(loadPrinterAssignments).mockResolvedValueOnce([gone]);
+    render(<PrintersTab />);
+    await settle();
+    expect(screen.getByText('Kitchen slips (as default)')).toBeTruthy();
+    expect(screen.getByText('Not in Windows')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await settle();
+    expect(savePrinterAssignment).toHaveBeenCalledWith('test-scope', gone.systemName, { prints: [], categoryIds: [] });
+    expect(screen.queryByText(gone.systemName)).toBeNull();
+    expect(screen.getByText('Customer receipts (as default) · Kitchen slips (as default)')).toBeTruthy();
+  });
 });
