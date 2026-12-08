@@ -80,24 +80,19 @@ try {
         const stamp = d.querySelector('.stamp');
         if (logoBounds.right > nameBounds.left || logoBounds.top - bounds.top > 12) throw Error('Logo header is not compact');
         if (d.defaultView.getComputedStyle(stamp).position !== 'absolute') throw Error('Paid stamp is not absolute');
-        const stampStyle = d.defaultView.getComputedStyle(stamp);
-        if (stampStyle.borderTopStyle !== 'solid' || stampStyle.borderTopWidth !== stampStyle.borderBottomWidth) throw Error('Stamp must use one balanced outline');
         const mm = 96 / 25.4;
-        const expectedPadding = width === 32 ? [2.5, 1.3, 2.8, 1.3] : [2.8, 1.75, 3.1, 1.75];
-        const actualPadding = [stampStyle.paddingTop, stampStyle.paddingRight, stampStyle.paddingBottom, stampStyle.paddingLeft];
-        if (actualPadding.some((value, i) => Math.abs(parseFloat(value) - expectedPadding[i] * mm) > .1)) throw Error('Stamp padding does not match requested extra bottom clearance');
-        if (parseFloat(stampStyle.opacity) >= .88) throw Error('Stamp opacity not reduced');
-        if (Math.abs(logoBounds.left - bounds.left) > 1 || nameBounds.left - logoBounds.right > 6) throw Error('Logo not flush left or header gap too wide');
-        const spacing = 1.5 * 96 / 25.4;
-        const near = value => Math.abs(parseFloat(value) - spacing) < .1;
+        const near = (value, expected) => Math.abs(value - expected) < .1;
         const style = el => d.defaultView.getComputedStyle(el);
+        if (Math.abs(logoBounds.left - bounds.left) > 1 || !near(nameBounds.left - logoBounds.right, 2.5 * mm)) throw Error('Logo gap is not 2.5 mm');
+        const spacing = 1.5 * mm;
         for (const rule of d.querySelectorAll('.rule')) {
-          if (!near(style(rule).marginTop) || !near(style(rule).marginBottom)) throw Error('Dashed divider spacing differs');
+          if (!near(parseFloat(style(rule).marginTop), spacing) || !near(parseFloat(style(rule).marginBottom), spacing)) throw Error('Dashed divider spacing differs');
         }
-        if (!near(style(d.querySelector('th')).paddingBottom) || !near(style(d.querySelector('tbody td')).paddingTop) ||
-            !near(style(d.querySelector('.grand')).marginTop) || !near(style(d.querySelector('.grand')).paddingTop)) throw Error('Solid divider spacing differs');
-        if (parseFloat(stampStyle.paddingTop) < (width === 32 ? 5 : 6)) throw Error('Stamp needs more vertical padding');
-        const stampBounds = stamp.getBoundingClientRect();
+        if (!near(parseFloat(style(d.querySelector('th')).paddingBottom), spacing) || !near(parseFloat(style(d.querySelector('tbody td')).paddingTop), spacing) ||
+            !near(parseFloat(style(d.querySelector('.grand')).marginTop), spacing) || !near(parseFloat(style(d.querySelector('.grand')).paddingTop), spacing)) throw Error('Solid divider spacing differs');
+        const breakdown = d.querySelector('.totals-breakdown');
+        if (parseFloat(style(breakdown).minHeight) > 0) throw Error('Totals reserve height for stamp');
+        const stampBounds = stamp.querySelector('g').getBoundingClientRect();
         const grand = d.querySelector('.grand').getBoundingClientRect();
         const lastRule = Array.from(d.querySelectorAll('.rule')).at(-1).getBoundingClientRect();
         if (stampBounds.bottom >= grand.top || stampBounds.top <= lastRule.bottom) throw Error('Stamp touches divider');
@@ -108,8 +103,23 @@ try {
           if (label.right > stampBounds.left + 1 || value.left < stampBounds.right - 1) throw Error('Stamp overlaps totals lane');
         }
         const totalHeight = bounds.height;
+        const totalTop = grand.top;
+        const breakdownHeight = breakdown.getBoundingClientRect().height;
         stamp.remove();
-        if (Math.abs(d.body.getBoundingClientRect().height - totalHeight) > .1) throw Error('Paid stamp increased receipt height');
+        if (Math.abs(d.body.getBoundingClientRect().height - totalHeight) > .1 || Math.abs(d.querySelector('.grand').getBoundingClientRect().top - totalTop) > .1) throw Error('Paid stamp increased receipt height');
+        // Compare separately generated paid/unpaid markup with identical totals.
+        const comparison = document.createElement('iframe');
+        comparison.style.cssText = frame.style.cssText;
+        comparison.srcdoc = buildPrintHtml({ ...order, paymentStatus: 'unpaid' }, 'receipt', width, { ...header, showVerificationQr: false });
+        await new Promise(resolve => { comparison.onload = resolve; document.body.appendChild(comparison); });
+        try {
+          const other = comparison.contentDocument;
+          await other.fonts.ready;
+          await Promise.all(Array.from(other.images, image => image.decode()));
+          if (Math.abs(other.body.getBoundingClientRect().height - totalHeight) > .1 ||
+              Math.abs(other.querySelector('.totals-breakdown').getBoundingClientRect().height - breakdownHeight) > .1 ||
+              Math.abs(other.querySelector('.grand').getBoundingClientRect().top - totalTop) > .1) throw Error('Paid and unpaid invoices have different layout heights');
+        } finally { comparison.remove(); }
       } finally { frame.remove(); }
       const noQr = await renderReceiptPng(order, width, { ...header, showVerificationQr: false });
       return { png, html, remote, missing, noQr };
