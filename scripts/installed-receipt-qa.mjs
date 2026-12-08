@@ -41,11 +41,14 @@ try {
   await page.goto('https://app.restora.live/orders/new');
   await expect(page.getByRole('heading', { name: 'New order', exact: true })).toBeVisible({ timeout: 30000 });
   if (!await page.evaluate(() => window.__RESTORA_DESKTOP__ === true)) throw Error('Not running the native desktop bundle');
-  await page.evaluate(name => {
-    localStorage.setItem('restora:windows-local-printer:receipt', name);
-    localStorage.setItem('restora:windows-printer-modes', JSON.stringify({ [name]: 'driver' }));
-    localStorage.setItem('restora:windows-local-options:receipt', JSON.stringify({ width: 48, copies: 1 }));
-  }, printer);
+  // The disposable Windows runner selects the PDF printer as its default.
+  // Confirm actual native inventory, not obsolete localStorage printer preferences.
+  const installed = await page.evaluate(async () => {
+    const invoke = window.__TAURI_INTERNALS__?.invoke;
+    if (!invoke) throw Error('Native IPC unavailable');
+    return await invoke('native_printers');
+  });
+  if (!installed.some(p => p.name === printer && p.isDefault)) throw Error('Windows QA PDF printer is not the native default');
   const quick = page.getByRole('button', { name: 'Add Chicken Karahi', exact: true });
   if (await quick.count()) await quick.click();
   else await page.getByRole('button', { name: /^Chicken Karahi(?:\s|$)/ }).first().click();

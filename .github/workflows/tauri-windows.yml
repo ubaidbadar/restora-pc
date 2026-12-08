@@ -333,8 +333,14 @@ jobs:
           Add-PrinterPort -Name $pdf
           $backend = $null
           $process = $null
+          $debugPolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          $profilePolicy = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\UserDataFolder'
+          $appName = 'restora-pos.exe'
+          $oldDebug = (Get-ItemProperty -Path $debugPolicy -Name $appName -ErrorAction SilentlyContinue).$appName
+          $oldProfile = (Get-ItemProperty -Path $profilePolicy -Name $appName -ErrorAction SilentlyContinue).$appName
           try {
             Add-Printer -Name $env:RESTORA_E2E_PRINTER -DriverName $driver -PortName $pdf
+            (New-Object -ComObject WScript.Network).SetDefaultPrinter($env:RESTORA_E2E_PRINTER)
             Copy-Item scripts/installed-receipt-backend.ts .qa-backend/qa-receipt.ts
             $backend = Start-Process bun -ArgumentList 'qa-receipt.ts' -WorkingDirectory (Resolve-Path .qa-backend) -PassThru -RedirectStandardOutput (Join-Path $qa 'backend.log') -RedirectStandardError (Join-Path $qa 'backend-error.log')
             $ready = $false
@@ -346,8 +352,14 @@ jobs:
             if (-not $ready) { throw 'Isolated backend did not start' }
             $binary = Join-Path $env:RUNNER_TEMP 'restora-pos-smoke/restora-pos.exe'
             # CDP exists only in this disposable test launch, never the production app.
-            $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=18765 --remote-debugging-address=127.0.0.1'
-            $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP 'restora-receipt-webview'
+            # WebView2 150+ ignores these environment overrides on elevated runners.
+            # Use per-executable machine policy ONLY on this disposable CI host.
+            $debugArguments = '--remote-debugging-port=18765 --remote-debugging-address=127.0.0.1'
+            $profile = Join-Path $env:RUNNER_TEMP 'restora-receipt-webview'
+            New-Item -Path $debugPolicy -Force | Out-Null
+            New-Item -Path $profilePolicy -Force | Out-Null
+            New-ItemProperty -Path $debugPolicy -Name $appName -Value $debugArguments -PropertyType String -Force | Out-Null
+            New-ItemProperty -Path $profilePolicy -Name $appName -Value $profile -PropertyType String -Force | Out-Null
             $process = Start-Process $binary -PassThru
             $connected = $false
             for ($i=0; $i -lt 30; $i++) {
@@ -369,8 +381,10 @@ jobs:
           } finally {
             if ($process) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
             if ($backend) { Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue }
-            Remove-Item Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue
-            Remove-Item Env:WEBVIEW2_USER_DATA_FOLDER -ErrorAction SilentlyContinue
+            if ($null -eq $oldDebug) { Remove-ItemProperty -Path $debugPolicy -Name $appName -ErrorAction SilentlyContinue }
+            else { Set-ItemProperty -Path $debugPolicy -Name $appName -Value $oldDebug }
+            if ($null -eq $oldProfile) { Remove-ItemProperty -Path $profilePolicy -Name $appName -ErrorAction SilentlyContinue }
+            else { Set-ItemProperty -Path $profilePolicy -Name $appName -Value $oldProfile }
             Remove-Printer -Name $env:RESTORA_E2E_PRINTER -ErrorAction SilentlyContinue
             Remove-PrinterPort -Name $pdf -ErrorAction SilentlyContinue
           }
