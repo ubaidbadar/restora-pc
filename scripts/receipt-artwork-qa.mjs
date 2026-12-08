@@ -93,7 +93,11 @@ try {
         }
         if (!near(style(d.querySelector('th')).paddingBottom) || !near(style(d.querySelector('tbody td')).paddingTop) ||
             !near(style(d.querySelector('.grand')).marginTop) || !near(style(d.querySelector('.grand')).paddingTop)) throw Error('Solid divider spacing differs');
-        if (parseFloat(stampStyle.paddingTop) < (width === 32 ? 5 : 6)) throw Error('Stamp needs more vertical padding');
+        const mm = 96 / 25.4;
+        const expectedVertical = width === 32 ? 1.9 : 2.2;
+        const expectedHorizontal = width === 32 ? 1.2 : 1.65;
+        if (Math.abs(parseFloat(stampStyle.paddingTop) - expectedVertical * mm) > .1 ||
+            Math.abs(parseFloat(stampStyle.paddingLeft) - expectedHorizontal * mm) > .1) throw Error('Stamp padding must match the increased vertical and horizontal insets');
         const stampBounds = stamp.getBoundingClientRect();
         const grand = d.querySelector('.grand').getBoundingClientRect();
         const lastRule = Array.from(d.querySelectorAll('.rule')).at(-1).getBoundingClientRect();
