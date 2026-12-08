@@ -51,7 +51,7 @@ const STYLES = `
   .totals-breakdown .line { display: grid; grid-template-columns: minmax(0,1fr) 28mm minmax(0,1fr); gap: 0; margin-top: 0; }
   .totals-breakdown .line span:first-child { overflow-wrap: anywhere; }
   .totals-breakdown .line span:last-child { grid-column: 3; overflow-wrap: anywhere; }
-  .stamp { position: absolute; top: -1mm; bottom: -1mm; left: 50%; width: 28mm; transform: translateX(-50%); z-index: 1; pointer-events: none; opacity: .72; }
+  .stamp { position: absolute; top: -1.25mm; bottom: -1.25mm; left: 50%; width: 28mm; transform: translateX(-50%); z-index: 1; pointer-events: none; opacity: .72; }
   .stamp svg { display: block; width: 100%; height: 100%; }
   .totals > .line { position: relative; z-index: 1; }
   .footer { margin-top: 2mm; }
@@ -131,7 +131,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
     .join('');
   const columns = isReceipt ? '<th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th>' : '<th class="qty">Qty</th><th>Item</th>';
 
-  const stamp = order.paymentStatus === 'paid' && !order.paymentPendingSync && !order.pendingSync && order.status !== 'cancelled' && !order.cancellation ? `<div class="stamp" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 -36 110 72" preserveAspectRatio="xMidYMid meet"><g transform="rotate(-12)" fill="#000" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="700"><rect x="-47" y="-25" width="94" height="50" rx="4" fill="none" stroke="#000" stroke-width="1.5"/><text y="${order.paymentMethod ? -2 : 6}" font-size="17" letter-spacing="1.7">PAID</text>${order.paymentMethod ? `<text y="11" font-size="9" letter-spacing=".36">${escape((order.paymentMethod === 'bank' ? 'Bank' : PAYMENT_LABELS[order.paymentMethod]).toUpperCase())}</text>` : ''}</g></svg></div>` : '';
+  const stamp = order.paymentStatus === 'paid' && !order.paymentPendingSync && !order.pendingSync && order.status !== 'cancelled' && !order.cancellation ? `<div class="stamp" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-55 -38 110 76" preserveAspectRatio="xMidYMid meet"><g transform="rotate(-12)" fill="#000" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="700"><rect x="-47" y="-27" width="94" height="54" rx="4" fill="none" stroke="#000" stroke-width="1.5"/><text y="${order.paymentMethod ? -2 : 6}" font-size="17" letter-spacing="1.7">PAID</text>${order.paymentMethod ? `<text y="11" font-size="9" letter-spacing=".36">${escape((order.paymentMethod === 'bank' ? 'Bank' : PAYMENT_LABELS[order.paymentMethod]).toUpperCase())}</text>` : ''}</g></svg></div>` : '';
   const receiptStatus = order.status === 'cancelled' || order.cancellation ? 'CANCELLED' : order.paymentPendingSync ? 'PAYMENT AWAITING SYNC' : order.pendingSync && order.paymentStatus === 'paid' ? 'ORDER AWAITING SYNC' : order.paymentStatus === 'khata' ? 'ON ACCOUNT (KHATA)' : '';
   const printed = new Date().toISOString();
   const totals = isReceipt

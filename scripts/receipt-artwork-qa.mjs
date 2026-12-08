@@ -92,6 +92,8 @@ try {
             !near(parseFloat(style(d.querySelector('.grand')).marginTop), spacing) || !near(parseFloat(style(d.querySelector('.grand')).paddingTop), spacing)) throw Error('Solid divider spacing differs');
         const breakdown = d.querySelector('.totals-breakdown');
         if (parseFloat(style(breakdown).minHeight) > 0) throw Error('Totals reserve height for stamp');
+        const outline = stamp.querySelector('rect');
+        if (outline.getAttribute('height') !== '54' || outline.getAttribute('y') !== '-27') throw Error('Stamp vertical padding changed');
         const stampBounds = stamp.querySelector('g').getBoundingClientRect();
         const grand = d.querySelector('.grand').getBoundingClientRect();
         const lastRule = Array.from(d.querySelectorAll('.rule')).at(-1).getBoundingClientRect();
