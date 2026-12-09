@@ -40,7 +40,7 @@ export default function MenuItemTile({ dish, categoryName, groups, contents, lin
           </span>
         )}
       </span>
-      {hasOptions && <span className="pt-2 text-xs font-medium text-primary">Choose size & add-ons</span>}
+      {hasOptions && <span className="pt-2 text-xs font-medium text-primary">{dish.sizes.length < 2 ? 'Choose add-ons' : groups.length ? 'Choose size & add-ons' : 'Choose size'}</span>}
     </button>
   );
 

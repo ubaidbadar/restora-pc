@@ -276,9 +276,9 @@ export default function NewOrderPage({ editing }: { editing?: Editing }) {
           const clientId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
           const body = { ...payload, clientId, placedAt: new Date().toISOString() };
           ownOrders.add(clientId);
-          const finish = (message: string, print?: Order) => {
+          const finish = (message: string, print?: Order, kind: 'kitchen' | 'receipt' = 'kitchen') => {
             onSuccess('');
-            toast.success(message, print && { label: 'Print slip', onClick: () => printSlip(print, 'kitchen') });
+            toast.success(message, print && { label: kind === 'kitchen' ? 'Print slip' : 'Print receipt', onClick: () => printSlip(print, kind) });
             // A terminal set to lock after every order hands over to the next person.
             if (useAuthStore.getState().me?.device?.settings.lockAfterOrder) return lockTerminal();
             navigate('/orders');
@@ -309,7 +309,7 @@ export default function NewOrderPage({ editing }: { editing?: Editing }) {
                   if (!printed) toast.error('Order saved, but Windows did not accept the kitchen slip. Check the default thermal printer.');
                 });
               }
-              finish(`Order #${res.data?.dailyToken ?? ''} placed`);
+              finish(`Order #${res.data?.dailyToken ?? ''} placed`, res.data, 'receipt');
             })
             .catch((err) => (err.response ? onError(err) : (saveOffline(), void syncOutbox())));
         }}

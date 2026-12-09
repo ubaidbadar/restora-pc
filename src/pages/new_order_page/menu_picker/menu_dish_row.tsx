@@ -33,7 +33,7 @@ export default function MenuDishRow({ dish, categoryName, groups, contents, line
       {categoryName && <span className="block truncate text-xs text-muted">{categoryName}</span>}
       {contents && <span className="block truncate text-xs text-muted">{contents}</span>}
       <span className="block text-sm font-semibold tabular-nums text-body">{priceRange(dish.sizes)}</span>
-      {hasOptions && <span className="block pt-0.5 text-xs font-medium text-primary">Choose size & add-ons</span>}
+      {hasOptions && <span className="block pt-0.5 text-xs font-medium text-primary">{dish.sizes.length < 2 ? 'Choose add-ons' : groups.length ? 'Choose size & add-ons' : 'Choose size'}</span>}
     </button>
   );
 

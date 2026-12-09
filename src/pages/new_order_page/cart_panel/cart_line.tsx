@@ -27,16 +27,19 @@ export default function CartLine({ line, onQty, onPrice, canChangePrice }: CartL
         </div>
         <div className="flex min-w-0 items-center gap-2 mt-2">
           {canChangePrice ? (
-            <Input
-              type="number"
-              min={0}
-              step={1}
-              inputMode="numeric"
-              value={line.price}
-              aria-label={`Unit price for ${line.name}`}
-              className="w-20! min-h-9! px-2! py-1! text-sm tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-              onChange={(event) => onPrice(line.key, Math.max(0, Number(event.currentTarget.value) || 0))}
-            />
+            <>
+              <span aria-hidden="true" className="text-sm text-muted">Rs</span>
+              <Input
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                value={line.price}
+                aria-label={`Unit price for ${line.name}`}
+                className="w-20! min-h-9! px-2! py-1! text-sm tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                onChange={(event) => onPrice(line.key, Math.max(0, Number(event.currentTarget.value) || 0))}
+              />
+            </>
           ) : (
             <span className="text-sm tabular-nums text-body">{formatRs(line.price)}</span>
           )}
