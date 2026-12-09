@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
-import { writeFile } from 'node:fs/promises';
+import { access, rename, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 const require = createRequire(import.meta.url);
 const { chromium } = require('../.github/order-page-e2e/node_modules/playwright');
@@ -7,6 +8,9 @@ const { expect } = require('../.github/order-page-e2e/node_modules/@playwright/t
 const out = process.env.RESTORA_RECEIPT_QA_DIR;
 const printer = process.env.RESTORA_E2E_PRINTER;
 const api = 'http://127.0.0.1:18764';
+const pdf = join(out, 'installed-app-receipt.pdf');
+execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/qa-pdf-receipt-media.ps1',
+  '-Printer', printer, '-Report', join(out, 'queue-media.json')], { stdio: 'inherit', timeout: 45000 });
 const browser = await chromium.connectOverCDP('http://127.0.0.1:18765', { timeout: 30000 });
 try {
   const context = browser.contexts()[0];
@@ -52,8 +56,6 @@ try {
   await expect(page.getByRole('radio', { name: /Espresso & Cream/ })).toBeChecked();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'paper');
   if (writes.some(write => write.path === '/api/v1/settings')) throw Error('Appearance changed restaurant settings');
-  await page.evaluate(() => { location.hash = '/orders/new'; });
-  await expect(page.getByRole('heading', { name: 'New order', exact: true })).toBeVisible({ timeout: 30000 });
   if (!await page.evaluate(() => window.__RESTORA_DESKTOP__ === true)) throw Error('Not running the native desktop bundle');
   // The disposable Windows runner selects the PDF printer as its default.
   // Confirm actual native inventory, not obsolete localStorage printer preferences.
@@ -63,45 +65,72 @@ try {
     return await invoke('native_printers');
   });
   if (!installed.some(p => p.name === printer && p.isDefault)) throw Error('Windows QA PDF printer is not the native default');
-  const quick = page.getByRole('button', { name: 'Add Chicken Karahi', exact: true });
-  if (await quick.count()) await quick.click();
-  else await page.getByRole('button', { name: /^Chicken Karahi(?:\s|$)/ }).first().click();
-  let checkout = page.getByRole('complementary', { name: 'Checkout' });
-  if (!await checkout.isVisible()) {
-    await page.getByRole('button', { name: 'View order' }).click();
-    checkout = page.getByRole('dialog', { name: 'Order' });
+  async function printOrder(label, names, total) {
+    created = undefined;
+    paid = undefined;
+    const newOrder = page.getByRole('link', { name: 'New order', exact: true }).first();
+    await expect(newOrder).toBeVisible({ timeout: 30000 });
+    await newOrder.click();
+    await expect(page.getByRole('heading', { name: 'New order', exact: true })).toBeVisible();
+    for (const name of names) {
+      const quick = page.getByRole('button', { name: 'Add ' + name, exact: true });
+      const item = page.getByRole('button', { name: new RegExp('^' + name + '(?:\\s|$)') });
+      await quick.or(item).first().click();
+    }
+    let checkout = page.getByRole('complementary', { name: 'Checkout' });
+    if (!await checkout.isVisible()) {
+      await page.getByRole('button', { name: 'View order' }).click();
+      checkout = page.getByRole('dialog', { name: 'Order' });
+    }
+    await checkout.getByText('Takeaway', { exact: true }).click();
+    await checkout.getByRole('button', { name: 'Place order' }).click();
+    await expect(page).toHaveURL(/\/orders(?:\?.*)?$/);
+    if (!created?.verificationCode) throw Error('No real server-created invoice reference');
+    await page.getByRole('button', { name: 'Filter' }).click();
+    const filter = page.getByRole('dialog', { name: 'Filter orders' });
+    await filter.getByText('List', { exact: true }).click();
+    await filter.getByRole('button', { name: 'Show orders' }).click();
+    const token = created.dailyToken;
+    const more = page.getByRole('button', { name: 'More for order ' + token, exact: true });
+    const row = page.getByRole('listitem').filter({ has: more });
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Details' }).click();
+    const details = page.getByRole('dialog', { name: 'Order #' + token });
+    await details.getByRole('button', { name: 'Record payment for order ' + token }).click();
+    const payment = page.getByRole('dialog', { name: 'Order #' + token }).last();
+    await payment.getByLabel('Mark order as complete').check();
+    await payment.getByRole('button', { name: /^Bank transfer/ }).click();
+    await expect(row.getByText('Paid', { exact: true })).toBeVisible();
+    await expect(row.getByText('Done', { exact: true })).toBeVisible();
+    if (!paid || paid.paymentStatus !== 'paid' || paid.paymentMethod !== 'bank' || paid.total !== total
+      || paid.verificationCode !== created.verificationCode) throw Error('Server payment/order mismatch: ' + label);
+    await more.click();
+    await page.getByRole('menuitem', { name: 'Print receipt' }).click();
+    await expect(page.getByText('Receipt submitted to Windows. Check printer output.')).toBeVisible({ timeout: 30000 });
+    const response = await fetch(api + '/v/' + paid.verificationCode);
+    const html = await response.text();
+    if (!response.ok || !names.every(name => html.includes(name)) || !html.includes('Paid')) {
+      throw Error('Saved invoice does not match ' + label + ' order');
+    }
+    await writeFile(join(out, label + '-order.json'), JSON.stringify({
+      orderId: paid._id, verificationCode: paid.verificationCode, total: paid.total,
+      paymentStatus: paid.paymentStatus, paymentMethod: paid.paymentMethod, lineCount: names.length,
+    }, null, 2));
+    await expect.poll(async () => {
+      try { await access(pdf); return true; } catch { return false; }
+    }, { timeout: 30000 }).toBe(true);
+    // Wait for actual spooler completion before moving the first PDF; the two
+    // jobs use the same file-backed queue on this isolated Windows runner.
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      '$ErrorActionPreference = "Stop"; for ($i=0; $i -lt 30; $i++) { if (@(Get-PrintJob -PrinterName $env:RESTORA_E2E_PRINTER).Count -eq 0) { exit 0 }; Start-Sleep -Seconds 1 }; exit 1'],
+      { stdio: 'inherit', timeout: 40000 });
+    if (label === 'short') await rename(pdf, join(out, 'short-receipt.pdf'));
   }
-  await checkout.getByText('Takeaway', { exact: true }).click();
-  await checkout.getByRole('button', { name: 'Place order' }).click();
-  await expect(page).toHaveURL(/\/orders$/);
-  if (!created?.verificationCode) throw Error('No real server-created invoice reference');
-  await page.getByRole('button', { name: 'Filter' }).click();
-  const filter = page.getByRole('dialog', { name: 'Filter orders' });
-  await filter.getByText('List', { exact: true }).click();
-  await filter.getByRole('button', { name: 'Show orders' }).click();
-  const token = created.dailyToken;
-  const row = page.getByRole('listitem').filter({ hasText: '#' + token });
-  const more = row.getByRole('button', { name: 'More for order ' + token });
-  await more.click();
-  await page.getByRole('menuitem', { name: 'Details' }).click();
-  const details = page.getByRole('dialog', { name: 'Order #' + token });
-  await details.getByRole('button', { name: 'Record payment for order ' + token }).click();
-  const payment = page.getByRole('dialog', { name: 'Order #' + token }).last();
-  await payment.getByLabel('Mark order as complete').check();
-  await payment.getByRole('button', { name: /^Cash/ }).click();
-  await expect(row.getByText('Paid', { exact: true })).toBeVisible();
-  await expect(row.getByText('Done', { exact: true })).toBeVisible();
-  if (!paid || paid.paymentStatus !== 'paid' || paid.total !== 1160 || paid.verificationCode !== created.verificationCode) throw Error('Server payment/order mismatch');
-  await page.screenshot({ path: join(out, 'installed-order-paid.png') });
-  await more.click();
-  await page.getByRole('menuitem', { name: 'Print receipt' }).click();
-  await expect(page.getByText('Receipt submitted to Windows. Check printer output.')).toBeVisible({ timeout: 30000 });
-  const verified = await fetch(api + '/v/' + paid.verificationCode);
-  const html = await verified.text();
-  if (!verified.ok || !html.includes('Rs 1,160') || !html.includes('Chicken Karahi') || !html.includes('Paid')) throw Error('Real public invoice verification failed');
-  await writeFile(join(out, 'verification-page.html'), html);
-  await writeFile(join(out, 'order-evidence.json'), JSON.stringify({ orderId: paid._id, verificationCode: paid.verificationCode, total: paid.total, paymentStatus: paid.paymentStatus, writes }, null, 2));
-  await page.screenshot({ path: join(out, 'installed-print-submitted.png') });
+
+  await page.evaluate(() => { location.hash = '/orders'; });
+  await printOrder('short', ['Chicken Karahi'], 1160);
+  await printOrder('long', ['Chicken Karahi', ...Array.from({ length: 8 }, (_, i) =>
+    'Receipt QA side ' + String(i + 1).padStart(2, '0'))], 2088);
 } finally {
   await browser.close();
 }
