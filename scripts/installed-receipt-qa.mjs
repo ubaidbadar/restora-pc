@@ -39,7 +39,12 @@ try {
     } });
   });
   // Load the bundled entry after installing the isolated API route, then exercise the native hash router.
-  await page.goto('https://app.restora.live/index.html#/settings/appearance');
+  await page.waitForURL(url => url.origin + url.pathname === 'https://app.restora.live/index.html', { timeout: 30000 });
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/me' && response.ok(), { timeout: 30000 }),
+    page.reload({ waitUntil: 'domcontentloaded' }),
+  ]);
+  await page.evaluate(() => { location.hash = '/settings/appearance'; });
   await page.getByText('Espresso & Cream', { exact: true }).click();
   await page.getByText('Paper', { exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'paper');
