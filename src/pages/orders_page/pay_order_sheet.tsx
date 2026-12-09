@@ -11,6 +11,7 @@ import Checkbox from '../../ui/checkbox';
 import calcTotals from '../../utils/calc_totals';
 import formatRs from '../../utils/format_rs';
 import toast from '../../utils/toast';
+import printSlip from '../../utils/print_slip';
 import useRestaurantSettings from '../../hooks/useRestaurantSettings';
 import useWorkplace from '../../hooks/useWorkplace';
 import getAxiosMessage from '../../utils/get_axios_message';
@@ -113,16 +114,18 @@ function PaymentOptions({ order, onOrderUpdated, close }: PaymentOptionsProps) {
 
       close();
       onOrderUpdated?.(updated);
+      // The bill is usually wanted right after the money.
+      const receipt = { label: 'Print receipt', onClick: () => void printSlip(updated, 'receipt') };
       if (completionWarning) {
-        toast.warning(completionWarning);
+        toast.warning(completionWarning, receipt);
       } else if (markComplete && canComplete && paymentStatus === 'khata') {
-        toast.success(`Order #${order.dailyToken} added to khata and marked complete`);
+        toast.success(`Order #${order.dailyToken} added to khata and marked complete`, receipt);
       } else if (markComplete && canComplete) {
-        toast.success(`Order #${order.dailyToken} paid by ${PAYMENT_LABELS[method]} and marked complete`);
+        toast.success(`Order #${order.dailyToken} paid by ${PAYMENT_LABELS[method]} and marked complete`, receipt);
       } else if (paymentStatus === 'khata') {
-        toast.success(`Order #${order.dailyToken} added to khata`);
+        toast.success(`Order #${order.dailyToken} added to khata`, receipt);
       } else {
-        toast.success(`Order #${order.dailyToken} paid by ${PAYMENT_LABELS[method]}`);
+        toast.success(`Order #${order.dailyToken} paid by ${PAYMENT_LABELS[method]}`, receipt);
       }
     } catch (err) {
       const failure = err as { isAxiosError?: boolean; code?: string; response?: { status?: number } };

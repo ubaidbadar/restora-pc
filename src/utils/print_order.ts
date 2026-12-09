@@ -10,6 +10,9 @@ import invoiceVerification from './invoice_verification';
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
+/** Text people typed (names, address, closing line), which may be Urdu: its direction is its own, the layout's stays. */
+const typed = (text: string) => `<bdi>${escape(text)}</bdi>`;
+
 /** Amounts in the item table go without "Rs", so the columns stay narrow; the totals below carry it. */
 const amount = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 });
 
@@ -80,6 +83,10 @@ const STYLES = `
   .receipt .footer p + p { margin: 0; }
   .receipt .verification { margin-top: 0; }
   .receipt .verification svg { max-width: 100%; height: auto; aspect-ratio: 1; }
+  /* Labels and amounts stay whole; the other side of the line is the one that wraps. */
+  .receipt .order-details .line span:first-child, .receipt .totals .line span:last-child { flex: none; }
+  .receipt .tax-number { display: inline-block; max-width: 100%; margin-right: calc(10 * var(--u)); }
+  .receipt .status { margin-top: var(--divider-gap); padding: calc(8 * var(--u)); border: calc(3 * var(--u)) solid #000; font-size: calc(26 * var(--u)); font-weight: 700; text-align: center; }
 `;
 
 /**
@@ -107,7 +114,8 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
   const address = order.type === 'delivery' ? [order.area, order.address].filter(Boolean).join(', ') : '';
   const join = (parts: (string | undefined)[], separator: string) => parts.filter(Boolean).join(separator);
 
-  const receiptHeader = override ?? {
+  // What the override leaves out comes from the signed-in restaurant and branch.
+  const receiptHeader: ReceiptHeader = {
     restaurant: workplace?.restaurant.name,
     logo: workplace?.restaurant.logo,
     branch: branch ? join([branch.name, branch.address, branch.area, branch.city], ', ') : undefined,
@@ -116,15 +124,16 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
     strn: receipt.strn,
     footer: receipt.footer,
     showVerificationQr: receipt.showVerificationQr === true,
+    ...override,
   };
   const header = isReceipt
     ? [
         receiptHeader.logo && `<div class="logo-slot"><img class="logo" src="${escape(receiptHeader.logo.startsWith('/uploads/') ? 'https://restora.live' + receiptHeader.logo : receiptHeader.logo)}" alt=""></div>`,
         '<div class="head-details">',
-        `<p class="name">${escape(receiptHeader.restaurant ?? '')}</p>`,
-        receiptHeader.branch && `<p class="small">${escape(receiptHeader.branch)}</p>`,
+        `<p class="name">${typed(receiptHeader.restaurant ?? '')}</p>`,
+        receiptHeader.branch && `<p class="small">${typed(receiptHeader.branch)}</p>`,
         receiptHeader.phone && `<p class="small">${escape(receiptHeader.phone)}</p>`,
-        (receiptHeader.ntn || receiptHeader.strn) && `<p class="small">${escape(join([receiptHeader.ntn && `NTN ${receiptHeader.ntn}`, receiptHeader.strn && `STRN ${receiptHeader.strn}`], ' · '))}</p>`,
+        (receiptHeader.ntn || receiptHeader.strn) && `<p class="small">${[receiptHeader.ntn && `NTN ${receiptHeader.ntn}`, receiptHeader.strn && `STRN ${receiptHeader.strn}`].filter((part): part is string => Boolean(part)).map((part) => `<span class="tax-number">${escape(part)}</span>`).join(' ')}</p>`,
         '</div>',
       ]
     : ['<p class="name">KITCHEN</p>'];
@@ -137,15 +146,15 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
     order.rider && ['Rider', order.rider],
   ]
     .filter((entry): entry is string[] => Boolean(entry))
-    .map(([label, value]) => line(label ?? '', escape(value ?? '')))
+    .map(([label, value]) => line(label ?? '', typed(value ?? '')))
     .join('');
 
   const rows = order.items
     .map((item) => {
-      const extra = [lineDetails(item) && `<small>${escape(lineDetails(item))}</small>`, item.note && `<small class="note">“${escape(item.note)}”</small>`].filter(Boolean).join('');
+      const extra = [lineDetails(item) && `<small>${typed(lineDetails(item))}</small>`, item.note && `<small class="note">“${typed(item.note)}”</small>`].filter(Boolean).join('');
       return isReceipt
-        ? `<tr><td><span>${escape(item.name)}</span>${extra}</td><td class="num"><span>${item.qty}</span></td><td class="num"><span>${amount.format(item.price)}</span></td><td class="num"><span>${amount.format(item.price * item.qty)}</span></td></tr>`
-        : `<tr><td class="qty">${item.qty}×</td><td>${escape(item.name)}${extra}</td></tr>`;
+        ? `<tr><td><span>${typed(item.name)}</span>${extra}</td><td class="num"><span>${item.qty}</span></td><td class="num"><span>${amount.format(item.price)}</span></td><td class="num"><span>${amount.format(item.price * item.qty)}</span></td></tr>`
+        : `<tr><td class="qty">${item.qty}×</td><td>${typed(item.name)}${extra}</td></tr>`;
     })
     .join('');
   const columns = isReceipt ? '<th>Item</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Amount</th>' : '<th class="qty">Qty</th><th>Item</th>';
@@ -162,19 +171,19 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
         ${order.discount ? line('Discount', `− ${formatRs(order.discount)}`) : ''}
         ${order.paymentMethod ? line(`Tax (${order.taxRate}%)`, formatRs(order.tax)) : line('Tax', 'Added when paid')}
         ${order.deliveryFee ? line('Delivery', formatRs(order.deliveryFee)) : ''}
-        ${order.serviceCharge ? line('Service charge', formatRs(order.serviceCharge)) : ''}
+        ${order.serviceCharge ? line(order.serviceChargeType === 'percentage' ? `Service charge (${order.serviceChargeValue}%)` : 'Service charge', formatRs(order.serviceCharge)) : ''}
         </div>
         ${line('Total', formatRs(order.total), 'grand')}
-        ${receiptStatus ? `<p class="center">${receiptStatus}</p>` : ''}
+        ${receiptStatus ? `<p class="status">${receiptStatus}</p>` : ''}
       </div>
       <div class="footer center">
-        <p>${escape(receiptHeader.footer || 'Thank you! Please come again.')}</p>
+        <p>${typed(receiptHeader.footer || 'Thank you! Please come again.')}</p>
         <p class="small">${escape(join([order.takenBy && `Served by ${order.takenBy}`, `Printed ${formatTime(printed)}`], ' · '))}</p>
         ${receiptHeader.showVerificationQr === true ? invoiceVerification(order) : ''}
       </div>`
     : '';
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt { --u: calc(48mm / 580); font-size: calc(23 * var(--u)); }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt { --u: calc(48mm / 440); font-size: calc(23 * var(--u)); } .receipt col:nth-child(1) { width: 40%; } .receipt col:nth-child(3) { width: 21%; } .receipt col:nth-child(4) { width: 28%; } .receipt th { font-size: calc(17 * var(--u)); }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
     <body class="${kind}">
       <div class="head center">${header.filter(Boolean).join('')}</div>
       <hr class="rule">

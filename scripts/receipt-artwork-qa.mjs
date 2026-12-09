@@ -87,7 +87,14 @@ try {
         await Promise.all(Array.from(d.images, image => image.decode()));
         const style = el => d.defaultView.getComputedStyle(el);
         const near = (actual, expected) => Math.abs(actual - expected) < .2;
-        const unit = bounds.width / 580;
+        const unit = bounds.width / (width === 32 ? 440 : 580);
+        // Body text under 2.4mm cannot be read off thermal paper.
+        if (parseFloat(d.defaultView.getComputedStyle(d.body).fontSize) < 2.4 * 96 / 25.4) throw Error('Receipt text is too small to read');
+        for (const text of d.querySelectorAll('.order-details .line span:first-child, .totals .line span:last-child, th')) {
+          const range = d.createRange();
+          range.selectNodeContents(text);
+          if (new Set(Array.from(range.getClientRects(), r => Math.round(r.top))).size > 1) throw Error('Label or amount broke apart: ' + text.textContent);
+        }
         const padding = 16 * unit;
         const bodyStyle = style(d.body);
         for (const side of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft']) {

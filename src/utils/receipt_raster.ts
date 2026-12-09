@@ -1,5 +1,6 @@
 import type Order from '../types/order';
 import { buildPrintHtml, type ReceiptHeader } from './print_order';
+import toast from './toast';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -44,6 +45,7 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
   // A decorative logo must never prevent the financial receipt from printing.
   // Keep the exact approved layout whenever the logo is available.
   const logo = await embeddedLogo(header.logo, logoData).catch(() => undefined);
+  if (header.logo && !logo) toast.warning('The logo could not be loaded, so the receipt prints without it.');
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + (width === 32 ? 48 : 72) + 'mm;height:1px;border:0;visibility:hidden';
