@@ -1,40 +1,66 @@
-import type RestaurantSettings from '@shared/restaurant_settings';
+import THEMES, { type ThemeName } from '../constants/themes';
 
-type Appearance = NonNullable<RestaurantSettings['appearance']>;
+export interface DeviceAppearance {
+  theme: ThemeName;
+  mode: 'light' | 'paper' | 'dark' | 'system';
+  sidebar: 'plain' | 'theme';
+}
 
-/** Kept on the device, so the next start (and index.html, before the app loads) paints in the restaurant's colours. */
+// Reuse the existing local key so an upgrade preserves the colours last used on this browser.
 const KEY = 'restora-appearance';
-const prefersDark = window.matchMedia('(prefers-color-scheme: dark)');
+const defaults: DeviceAppearance = { theme: 'indigo', mode: 'light', sidebar: 'plain' };
+
+function readAppearance(): DeviceAppearance {
+  try {
+    const value = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    return {
+      theme: THEMES.find(theme => theme.value === value.theme)?.value ?? defaults.theme,
+      mode: ['light', 'dark', 'paper', 'system'].includes(value.mode) ? value.mode : defaults.mode,
+      sidebar: value.sidebar === 'theme' ? 'theme' : 'plain',
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+let current = readAppearance();
+const listeners = new Set<() => void>();
+export const getAppearance = () => current;
+export function subscribeAppearance(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
 function paint() {
-  let appearance: Partial<Appearance> = {};
-  try {
-    appearance = JSON.parse(localStorage.getItem(KEY) ?? '{}');
-  } catch {
-    // Storage blocked or broken: the default look.
-  }
   const root = document.documentElement;
-  root.dataset.theme = appearance.theme ?? 'indigo';
-  root.dataset.mode = appearance.mode === 'dark' || (appearance.mode === 'system' && prefersDark.matches) ? 'dark' : 'light';
-  root.dataset.sidebar = appearance.sidebar ?? 'plain';
-  // The browser's bar takes the page's colour.
+  root.dataset.theme = current.theme;
+  root.dataset.mode = current.mode === 'system'
+    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : current.mode;
+  root.dataset.sidebar = current.sidebar;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.body).backgroundColor);
 }
 
-// "Follow device": the page changes with the phone or PC.
-prefersDark.addEventListener('change', paint);
-
-/**
- * Shows the app in the restaurant's appearance (Settings → Appearance): its theme, light or dark (or the device's own
- * setting) and the sidebar. Called whenever `/me` changes; with nothing (signed out) it keeps the last one.
- */
-export default function applyAppearance(appearance?: Appearance) {
-  if (appearance) {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(appearance));
-    } catch {
-      // Not kept: this start still shows it.
-    }
-  }
+function update(appearance: DeviceAppearance) {
+  current = appearance;
   paint();
+  listeners.forEach(listener => listener());
+}
+
+export function setAppearance(change: Partial<DeviceAppearance>) {
+  update({ ...current, ...change });
+  try {
+    localStorage.setItem(KEY, JSON.stringify(current));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function startAppearance() {
+  paint();
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paint);
+  window.addEventListener('storage', event => {
+    if (event.storageArea === window.localStorage && (event.key === KEY || event.key === null)) update(readAppearance());
+  });
 }

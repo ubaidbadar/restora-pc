@@ -27,7 +27,6 @@ interface SettingsSectionItem {
 /** Each settings section, in list order, with the permission it needs; My account is everyone's. */
 const SETTINGS_SECTIONS: SettingsSectionItem[] = [
   { value: 'restaurant', label: 'Restaurant', icon: Store, group: 'Restaurant', content: <RestaurantTab />, permission: 'settings:manage' },
-  { value: 'appearance', label: 'Appearance', icon: Palette, group: 'Restaurant', content: <AppearanceTab />, permission: 'settings:manage' },
   { value: 'invoices', label: 'Invoices', icon: Receipt, group: 'Restaurant', content: <SettingsSection section="invoices" />, permission: 'settings:manage' },
   { value: 'tax', label: 'Tax', icon: Percent, group: 'Restaurant', content: <SettingsSection section="tax" />, permission: 'settings:manage' },
   { value: 'branches', label: 'Branches', icon: Building2, group: 'Restaurant', content: <BranchesCard />, permission: 'branches:manage' },
@@ -39,6 +38,7 @@ const SETTINGS_SECTIONS: SettingsSectionItem[] = [
   { value: 'printers', label: 'Printing', icon: Printer, group: 'Devices', content: <PrintersTab />, permission: 'devices:manage' },
   { value: 'activity', label: 'Activity', icon: History, group: 'Records', content: <ActivityCard />, permission: 'audit:view' },
   { value: 'account', label: 'My account', icon: UserCog, group: 'You', content: <AccountTab /> },
+  { value: 'appearance', label: 'Appearance', icon: Palette, group: 'You', content: <AppearanceTab /> },
 ];
 
 

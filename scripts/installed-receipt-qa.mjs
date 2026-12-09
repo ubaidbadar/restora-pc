@@ -38,7 +38,16 @@ try {
       'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
     } });
   });
-  await page.goto('https://app.restora.live/orders/new');
+  // Load the bundled entry after installing the isolated API route, then exercise the native hash router.
+  await page.goto('https://app.restora.live/index.html#/settings/appearance');
+  await page.getByText('Espresso & Cream', { exact: true }).click();
+  await page.getByText('Paper', { exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'paper');
+  await page.reload();
+  await expect(page.getByRole('radio', { name: /Espresso & Cream/ })).toBeChecked();
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'paper');
+  if (writes.some(write => write.path === '/api/v1/settings')) throw Error('Appearance changed restaurant settings');
+  await page.evaluate(() => { location.hash = '/orders/new'; });
   await expect(page.getByRole('heading', { name: 'New order', exact: true })).toBeVisible({ timeout: 30000 });
   if (!await page.evaluate(() => window.__RESTORA_DESKTOP__ === true)) throw Error('Not running the native desktop bundle');
   // The disposable Windows runner selects the PDF printer as its default.
