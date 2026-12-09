@@ -83,7 +83,7 @@ if (!isDesktop) launchQueue?.setConsumer(({ targetURL }) => {
         : `${target.pathname}${target.search}${target.hash}`;
     if (!path) return;
     if (document.querySelector('form[data-dirty="true"]')) {
-      if (path === '/settings/printers') toast.info('Your current work is still open. Visit Settings → Printers when you are ready to reconnect this PC.');
+      if (path === '/settings/printers') toast.info('Your current work is still open. Visit Settings → Printing when you are ready to reconnect this PC.');
       return;
     }
     if (path !== `${window.location.pathname}${window.location.search}${window.location.hash}`) void router.navigate(path);

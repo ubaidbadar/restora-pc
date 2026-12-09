@@ -1,0 +1,28 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import api from '../../config/api';
+import sampleMe from '../../test/sample_me';
+import SettingsForm from './settings_form';
+
+vi.mock('../../config/api', () => ({ default: { patch: vi.fn() } }));
+vi.mock('../../components/leave_guard', () => ({ default: () => null }));
+vi.mock('../../utils/toast', () => ({ default: { success: vi.fn() } }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+it('saves only invoice fields and keeps edits available after a failed save', async () => {
+  const settings = { ...sampleMe().workplace!.settings, restaurantName: 'Test Grill' };
+  const onSaved = vi.fn();
+  vi.mocked(api.patch).mockRejectedValueOnce(new Error('Save failed')).mockResolvedValueOnce({ data: settings });
+  render(<SettingsForm section="invoices" settings={settings} onSaved={onSaved} />);
+  const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+  expect(save.disabled).toBe(true);
+  expect(screen.queryByLabelText('Restaurant name')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Closing line'), { target: { value: 'Visit again' } });
+  fireEvent.click(save);
+  await screen.findByRole('alert');
+  expect(screen.getByDisplayValue('Visit again')).toBeTruthy();
+  fireEvent.click(save);
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith(settings));
+  expect(api.patch).toHaveBeenLastCalledWith('/settings', { receipt: { ntn: '', strn: '', footer: 'Visit again', showVerificationQr: false } });
+});

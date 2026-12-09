@@ -20,6 +20,7 @@ function NativePrinters({ scope }: { scope: string }) {
   const [printers, setPrinters] = useState<WindowsPrinter[]>([]);
   const [assignments, setAssignments] = useState<Printer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshCount, setRefreshCount] = useState(0);
   const [error, setError] = useState(false);
   const { data: menu } = useGet<Menu>('/menu');
   const categories = menu?.categories ?? [];
@@ -51,7 +52,7 @@ function NativePrinters({ scope }: { scope: string }) {
     const timer = window.setInterval(() => void run(), 5000);
     window.addEventListener('focus', run);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', run); };
-  }, [scope]);
+  }, [scope, refreshCount]);
 
   // A printer removed from Windows (or reinstalled under another name) still holds its job, and printing fails on it.
   const missing = loading || error ? [] : assignments.filter(p => p.prints.length && !printers.some(found => found.name === p.systemName));
@@ -60,22 +61,21 @@ function NativePrinters({ scope }: { scope: string }) {
 
   return (
     <SectionCard title="Printers" description="Choose what each Windows printer prints." flush
-      action={<Button variant="outline" icon={RefreshCw} onClick={() => {
-        void Promise.all([listWindowsPrinters(), loadPrinterAssignments(scope)]).then(([found, saved]) => {
-          if (desktopPrintScope() !== scope) return;
-          setPrinters(found); setAssignments(saved); setError(false);
-        }).catch(() => setError(true));
+      action={<Button variant="outline" icon={RefreshCw} disabled={loading} onClick={() => {
+        setLoading(true);
+        setError(false);
+        setRefreshCount(count => count + 1);
       }}>Refresh</Button>}>
       {loading && <SkeletonList rows={2} variant="lines" />}
       {error && <p role="alert" className="px-5 py-3 text-sm text-danger-700">Could not load Windows printers. Refresh to try again.</p>}
-      {!loading && !error && !printers.length && <p className="px-5 py-4 text-sm text-muted">No printers installed in Windows.</p>}
+      {!loading && !error && !printers.length && <p className="px-5 py-4 text-sm text-muted">No printers found. Install a printer in Windows, then refresh this list.</p>}
       <ul className="divide-y divide-border">
-        {printers.map(printer => {
+        {!loading && !error && printers.map(printer => {
           const saved = assignments.find(p => p.systemName === printer.name);
           const names = categories.filter(c => saved?.categoryIds.includes(c._id)).map(c => c.name);
           const summary = [
             saved?.prints.includes('receipt') && 'Customer receipts',
-            saved?.prints.includes('kitchen') && (names.length ? names.join(', ') : 'All kitchen categories'),
+            saved?.prints.includes('kitchen') && (saved.categoryIds.length ? names.join(', ') || 'Selected kitchen categories' : 'All kitchen categories'),
             printer.isDefault && unassigned('receipt') && 'Customer receipts (as default)',
             printer.isDefault && unassigned('kitchen') && 'Kitchen slips (as default)',
           ].filter(Boolean).join(' · ');
@@ -119,7 +119,7 @@ function NativePrinters({ scope }: { scope: string }) {
           </li>
         ))}
       </ul>
-      {!!printers.length && <p className="border-t border-border px-5 py-3 text-sm text-muted sm:px-6">Anything with no printer chosen goes to the Windows default on this PC.</p>}
+      {!loading && !error && !!printers.length && <p className="border-t border-border px-5 py-3 text-sm text-muted sm:px-6">{printers.some(p => p.isDefault) ? 'Unassigned receipts and kitchen slips go to the Windows default on this PC.' : 'Windows has no default printer. Assign each job here or choose a default in Windows.'}</p>}
     </SectionCard>
   );
 }
