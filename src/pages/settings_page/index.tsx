@@ -21,6 +21,7 @@ export default function SettingsPage() {
   const section = sections.find((candidate) => candidate.value === picked);
 
   // Old links (?tab=staff) and bookmarks; Tables moved to their own page.
+  if ((tab || picked) === 'invoices') return <Navigate to="/settings/restaurant" replace />;
   if (tab) return <Navigate to={tab === 'tables' ? '/tables' : `/settings/${tab}`} replace />;
   // A section they may not open, or a desktop on /settings: the first one they may.
   if ((picked && !section) || (!picked && lg)) return <Navigate to={`/settings/${sections[0]!.value}`} replace />;

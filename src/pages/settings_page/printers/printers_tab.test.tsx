@@ -55,6 +55,7 @@ describe('native Windows printer settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await settle();
     expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Configure ' + custom.name })).toBeNull();
     vi.mocked(listWindowsPrinters).mockResolvedValue([thermal]);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await settle();
