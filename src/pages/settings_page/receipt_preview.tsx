@@ -1,11 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useWatch, type Control, type FieldValues } from 'react-hook-form';
 import type Order from '../../types/order';
 import PAYMENT_LABELS from '../../constants/payment_labels';
 import PAYMENT_METHODS from '../../constants/payment_methods';
 import type PaymentMethod from '../../types/payment_method';
 import Select from '../../ui/select';
-import Tabs from '../../ui/tabs';
 import { buildPrintHtml } from '../../utils/print_order';
 
 /** An example bill to judge the layout with. It is never saved, sent or printed, and says so on its face. */
@@ -36,6 +35,7 @@ const EXAMPLE: Order = {
 
 /** The customer receipt as the form stands, saved or not. */
 export default function ReceiptPreview({ control }: { control: Control<FieldValues> }) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
   const [paper, setPaper] = useState<'80' | '58'>('80');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [openedAt] = useState(() => new Date().toISOString());
@@ -52,26 +52,56 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
     { restaurant, logo, ntn, strn, footer, showVerificationQr },
   );
 
+  useEffect(() => {
+    const frame = frameRef.current!;
+    let observer: ResizeObserver | undefined;
+    let animationFrame = 0;
+    const measure = () => {
+      observer?.disconnect();
+      cancelAnimationFrame(animationFrame);
+      const body = frame.contentDocument?.body;
+      if (!body) return;
+      const fit = () => {
+        const height = Math.ceil(body.getBoundingClientRect().height);
+        if (frame.style.height !== `${height}px`) frame.style.height = `${height}px`;
+      };
+      fit();
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => {
+          cancelAnimationFrame(animationFrame);
+          animationFrame = requestAnimationFrame(fit);
+        });
+        observer.observe(body);
+      }
+    };
+
+    frame.addEventListener('load', measure);
+    measure();
+    return () => {
+      frame.removeEventListener('load', measure);
+      observer?.disconnect();
+      cancelAnimationFrame(animationFrame);
+    };
+  }, []);
+
   return (
-    <div className="flex flex-col items-center gap-4">
-      <div className="flex w-full flex-wrap items-end justify-center gap-4">
-        <Select label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
+    <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
+      <div className="grid grid-cols-2 gap-3 text-sm">
+        <Select className="min-w-0" label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
           options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))} />
-        <Tabs showLabel name="paper" label="Paper width" value={paper} onChange={setPaper} options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]} />
+        <Select className="min-w-0" label="Paper width" value={paper} onChange={event => setPaper(event.target.value as '80' | '58')}
+          options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]} />
       </div>
-      <iframe
-        key={paper}
-        title="Receipt preview"
-        sandbox="allow-same-origin"
-        // Paper is white in dark mode too.
-        srcDoc={html.replace('</head>', '<style>html { background: white; }</style></head>')}
-        onLoad={(event) => {
-          const frame = event.currentTarget;
-          frame.style.height = `${frame.contentDocument?.body.scrollHeight ?? 0}px`;
-        }}
-        className={`max-w-full shrink-0 border border-border ${paper === '80' ? 'w-[80mm]' : 'w-[58mm]'}`}
-      />
-      <p className="text-center text-sm text-muted">An example bill with what you have entered. Your printer may look slightly lighter or darker.</p>
+      <div className="flex justify-center items-start rounded-control border border-border bg-sunken p-2">
+        <iframe
+          ref={frameRef}
+          title="Receipt preview"
+          sandbox="allow-same-origin"
+          srcDoc={html.replace('</head>', '<style>html { background: white; overflow: hidden; } body { max-width: 100%; overflow-wrap: anywhere; padding-top: 16px; }</style></head>')}
+          className={`block min-h-125 max-w-full shrink-0 rounded-small shadow-card ${paper === '80' ? 'w-[80mm]' : 'w-[58mm]'}`}
+        />
+      </div>
+      <p className="text-center text-xs text-muted">Sample invoice updates as you edit.</p>
     </div>
   );
 }

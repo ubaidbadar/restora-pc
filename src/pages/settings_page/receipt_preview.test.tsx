@@ -15,7 +15,6 @@ function Unsaved() {
 
 describe('receipt preview', () => {
   beforeEach(() => {
-    Element.prototype.scrollIntoView = vi.fn(); // jsdom has no layout
     useAuthStore.getState().setMe(sampleMe());
   });
   afterEach(cleanup);
@@ -31,7 +30,7 @@ describe('receipt preview', () => {
     expect(html()).toMatch(/bank/i);
     expect(html()).toContain('Main');
     expect(html()).not.toContain('48mm / 440');
-    fireEvent.click(screen.getByRole('radio', { name: '58 mm' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Paper width' }), { target: { value: '58' } });
     expect(html()).toContain('48mm / 440');
   });
 });

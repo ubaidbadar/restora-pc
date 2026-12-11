@@ -8,15 +8,17 @@ const { expect } = require('../.github/order-page-e2e/node_modules/@playwright/t
 const out = process.env.RESTORA_RECEIPT_QA_DIR;
 const printer = process.env.RESTORA_E2E_PRINTER;
 const api = 'http://127.0.0.1:18764';
+const desktopEntry = 'https://app.restora.live/index.html';
 const pdf = join(out, 'installed-app-receipt.pdf');
 execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/qa-pdf-receipt-media.ps1',
   '-Printer', printer, '-Report', join(out, 'queue-media.json')], { stdio: 'inherit', timeout: 45000 });
 const browser = await chromium.connectOverCDP('http://127.0.0.1:18765', { timeout: 30000 });
 try {
   const context = browser.contexts()[0];
-  const page = context.pages()[0];
+  const page = context.pages().find(candidate => candidate.url().startsWith(desktopEntry)) ?? context.pages()[0];
   if (!page) throw Error('Installed WebView2 window missing');
   const writes = [];
+  let bootstrappedWithQa = false;
   let created;
   let paid;
   // Never send QA writes to the live service. The real API is isolated in MongoDB memory server.
@@ -32,6 +34,7 @@ try {
       ...(body ? { body } : {}),
     });
     const data = await response.text();
+    if (response.ok && method === 'GET' && url.pathname === '/api/v1/me') bootstrappedWithQa = true;
     if (response.ok && method === 'POST' && url.pathname === '/api/v1/orders') created = JSON.parse(data);
     if (response.ok && method === 'POST' && url.pathname.endsWith('/payment')) paid = JSON.parse(data);
     await route.fulfill({ status: response.status, body: data, headers: {
@@ -43,7 +46,7 @@ try {
     } });
   });
   // Load the bundled entry after installing the isolated API route, then exercise the native hash router.
-  await page.waitForURL(url => url.origin + url.pathname === 'https://app.restora.live/index.html', { timeout: 30000 });
+  await page.waitForURL(url => url.origin + url.pathname === desktopEntry, { timeout: 30000 });
   await Promise.all([
     page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/me' && response.ok(), { timeout: 30000 }),
     page.reload({ waitUntil: 'domcontentloaded' }),
@@ -57,6 +60,13 @@ try {
   await expect(page.locator('html')).toHaveAttribute('data-mode', 'paper');
   if (writes.some(write => write.path === '/api/v1/settings')) throw Error('Appearance changed restaurant settings');
   if (!await page.evaluate(() => window.__RESTORA_DESKTOP__ === true)) throw Error('Not running the native desktop bundle');
+  const newOrder = page.getByRole('link', { name: 'New order', exact: true }).first()
+    .or(page.getByRole('button', { name: 'New order', exact: true }).first()).first();
+  await expect(newOrder).toBeVisible({ timeout: 30000 });
+  if (!bootstrappedWithQa) throw Error('Installed app did not load the isolated QA session');
+  await newOrder.click();
+  await expect(page).toHaveURL(/\/index\.html#\/orders\/new(?:\?.*)?$/);
+  await expect(page.getByRole('heading', { name: 'New order', exact: true })).toBeVisible();
   // The disposable Windows runner selects the PDF printer as its default.
   // Confirm actual native inventory, not obsolete localStorage printer preferences.
   const installed = await page.evaluate(async () => {
@@ -131,6 +141,13 @@ try {
   await printOrder('short', ['Chicken Karahi'], 1160);
   await printOrder('long', ['Chicken Karahi', ...Array.from({ length: 8 }, (_, i) =>
     'Receipt QA side ' + String(i + 1).padStart(2, '0'))], 2088);
+} catch (error) {
+  const page = browser.contexts()[0]?.pages()[0];
+  if (page) {
+    console.error('Installed app stopped at:', page.url());
+    await page.screenshot({ path: join(out, 'installed-app-failure.png') }).catch(() => {});
+  }
+  throw error;
 } finally {
   await browser.close();
 }
