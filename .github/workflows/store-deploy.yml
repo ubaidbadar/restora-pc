@@ -1,0 +1,179 @@
+# Store CD: on every push to main, bump the Store package version, build the
+# MSIX, and submit it to the Microsoft Store for certification.
+#
+# Version scheme: the third component increments (0.2.1.0 -> 0.2.2.0 -> ...).
+# The fourth component (revision) MUST stay 0 — Partner Center rejects any
+# manifest Version whose revision is not zero.
+#
+# The bump is committed back to main with "[skip ci]" so this workflow does
+# not re-trigger itself. If a submission is already pending or in
+# certification, the submit step skips cleanly and the next push retries —
+# nothing is ever deleted or overwritten in Partner Center.
+#
+# Required repo secrets (one-time setup, see scripts/store-submit.mjs):
+#   STORE_TENANT_ID, STORE_CLIENT_ID, STORE_CLIENT_SECRET
+name: Store Deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packaging/**
+      - .github/workflows/store-deploy.yml
+      - scripts/store-submit.mjs
+      - src/**
+      - src-tauri/**
+      - scripts/**
+      - package.json
+      - yarn.lock
+      - index.html
+      - vite.config.ts
+      - public/**
+      - shared/**
+
+permissions:
+  contents: write
+
+concurrency:
+  group: store-deploy
+  cancel-in-progress: false
+
+env:
+  STORE_APP_ID: 9N7V9CQFPB4H
+
+jobs:
+  deploy:
+    if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
+    runs-on: windows-latest
+    env:
+      VITE_APP_URL: https://app.restora.live
+      VITE_API_URL: https://restora.live
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Bump Store package version
+        id: bump
+        shell: pwsh
+        env:
+          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          $manifestPath = 'packaging/AppxManifest.xml'
+          $manifestText = Get-Content $manifestPath -Raw
+          if ($manifestText -notmatch 'Version="(\d+)\.(\d+)\.(\d+)\.0"') { throw "Could not read current version from $manifestPath" }
+          $major = $Matches[1]; $minor = $Matches[2]; $patch = [int]$Matches[3] + 1
+          $oldVersion = "$major.$minor.$($patch - 1).0"
+          $newVersion = "$major.$minor.$patch.0"
+          $newPackage = "RestoraPOS-$newVersion.msix"
+
+          # Release notes: the PR title for merge commits, else the commit subject.
+          $lines = @($env:HEAD_COMMIT_MESSAGE -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+          $notes = $lines[0]
+          if ($notes -match '^Merge pull request #\d+' -and $lines.Count -gt 1) { $notes = $lines[1] }
+          if ([string]::IsNullOrWhiteSpace($notes)) { $notes = 'Bug fixes and improvements.' }
+          if ($notes.Length -gt 200) { $notes = $notes.Substring(0, 200) }
+          $notesEscaped = $notes -replace '"', "'"
+
+          # Update manifest, workflow env, and listing in one sweep.
+          (Get-Content $manifestPath -Raw) -replace "Version=`"$oldVersion`"", "Version=`"$newVersion`"" | Set-Content $manifestPath -NoNewline
+          $msixYml = '.github/workflows/msix.yml'
+          (Get-Content $msixYml -Raw) -replace [regex]::Escape($oldVersion), $newVersion | Set-Content $msixYml -NoNewline
+          $listing = 'packaging/STORE-LISTING.md'
+          $listingText = (Get-Content $listing -Raw) -replace [regex]::Escape($oldVersion), $newVersion
+          $listingText = $listingText -replace "What's new in this version:.*", "What's new in this version: Restora POS ($newVersion) — $notesEscaped."
+          $listingText | Set-Content $listing -NoNewline
+
+          # Verify the sweep landed everywhere before committing.
+          foreach ($file in @($manifestPath, $msixYml, $listing)) {
+            if ((Get-Content $file -Raw) -match [regex]::Escape($oldVersion)) { throw "Old version $oldVersion still present in $file" }
+          }
+          $check = [xml](Get-Content $manifestPath)
+          if ($check.Package.Identity.Version -ne $newVersion) { throw "Manifest version mismatch: $($check.Package.Identity.Version)" }
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add $manifestPath $msixYml $listing
+          git commit -m "Bump Store package version to $newVersion [skip ci]"
+
+          "version=$newVersion" >> $env:GITHUB_OUTPUT
+          "package=$newPackage" >> $env:GITHUB_OUTPUT
+          "release-notes=$notes" >> $env:GITHUB_OUTPUT
+          Write-Host "Bumped $oldVersion -> $newVersion ($newPackage)"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: yarn
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Verify Store identity and assets
+        shell: pwsh
+        run: |
+          $manifest = [xml](Get-Content packaging/AppxManifest.xml)
+          $identity = $manifest.Package.Identity
+          if ($identity.Name -ne 'BadarDigital.RestoraPOS') { throw "Identity Name must be BadarDigital.RestoraPOS, got $($identity.Name)" }
+          if ($identity.Publisher -ne 'CN=72D821D7-890E-4CCA-94D2-675D84F355AA') { throw "Publisher must be CN=72D821D7-890E-4CCA-94D2-675D84F355AA, got $($identity.Publisher)" }
+          if ($identity.Version -ne '${{ steps.bump.outputs.version }}') { throw "Version must equal ${{ steps.bump.outputs.version }}, got $($identity.Version)" }
+          foreach ($asset in @('StoreLogo.png', 'Square44x44Logo.png', 'Square150x150Logo.png', 'Wide310x150Logo.png', 'SplashScreen.png')) {
+            if (-not (Test-Path "packaging/Assets/$asset")) { throw "Missing asset: packaging/Assets/$asset" }
+          }
+
+      - name: Build the Tauri app
+        run: yarn desktop:build
+
+      - name: Stage the package
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'msix-stage'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $exe = 'src-tauri/target/release/restora-pos.exe'
+          if (-not (Test-Path $exe)) { throw "Missing $exe" }
+          Copy-Item $exe $stage
+          $web = 'src-tauri/target/release/web'
+          if (-not (Test-Path $web)) { throw "Missing $web" }
+          Copy-Item $web (Join-Path $stage 'web') -Recurse
+          Copy-Item packaging/AppxManifest.xml $stage
+          New-Item -ItemType Directory -Force -Path (Join-Path $stage 'Assets') | Out-Null
+          Copy-Item packaging/Assets/*.png (Join-Path $stage 'Assets')
+
+      - name: Pack the MSIX
+        shell: pwsh
+        run: |
+          $makeAppx = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $makeAppx) { throw 'makeappx.exe not found' }
+          $stage = Join-Path $env:RUNNER_TEMP 'msix-stage'
+          & $makeAppx pack /d $stage /p '${{ steps.bump.outputs.package }}' /o /h SHA256
+          (Get-FileHash '${{ steps.bump.outputs.package }}' -Algorithm SHA256).Hash
+
+      - name: Upload the MSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RestoraPOS-${{ steps.bump.outputs.version }}-msix
+          path: ${{ steps.bump.outputs.package }}
+          if-no-files-found: error
+
+      - name: Zip the package for submission
+        shell: pwsh
+        run: |
+          Compress-Archive -Path '${{ steps.bump.outputs.package }}' -DestinationPath 'submission.zip' -Force
+          (Get-FileHash 'submission.zip' -Algorithm SHA256).Hash
+
+      - name: Record the packaged version
+        run: git push origin HEAD:main
+
+      - name: Submit to Microsoft Store
+        env:
+          RELEASE_NOTES: ${{ steps.bump.outputs.release-notes }}
+          STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ secrets.STORE_CLIENT_ID }}
+          STORE_CLIENT_SECRET: ${{ secrets.STORE_CLIENT_SECRET }}
+          STORE_APP_ID: ${{ env.STORE_APP_ID }}
+        run: node scripts/store-submit.mjs --zip submission.zip --msix "${{ steps.bump.outputs.package }}" --version "${{ steps.bump.outputs.version }}" --release-notes "$env:RELEASE_NOTES"
