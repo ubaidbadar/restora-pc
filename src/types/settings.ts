@@ -13,7 +13,7 @@ export default interface Settings {
   taxByPaymentMethod: Record<PaymentMethod, number>;
   whatsappTemplates: Record<TemplateKey, string>;
   /** Tax numbers and a closing line printed on customer receipts; each is left off while empty. */
-  receipt?: { ntn?: string; strn?: string; footer?: string };
+  receipt?: { ntn?: string; strn?: string; footer?: string; showVerificationQr?: boolean };
   /** When the settings were last saved. */
   updatedAt?: string;
 }

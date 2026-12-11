@@ -27,6 +27,16 @@ describe('native printing', () => {
       printer: 'Custom virtual printer', width: 32, copies: 1, receiptPng: [137, 80, 78, 71],
     }) });
   });
+  it('identifies completed destinations when only part of a print request succeeds', async () => {
+    Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
+    const printer = { systemName: 'Custom virtual printer', label: 'Counter', prints: ['receipt' as const], categoryIds: [], present: true, width: 48 as const, copies: 1 };
+    vi.mocked(loadPrinterAssignments).mockResolvedValue([printer, { ...printer, systemName: 'Removed printer' }]);
+    const report = vi.fn();
+    expect(await printOnThisPc(order, 'receipt', 'partial', report)).toBe(false);
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('Already submitted to Custom virtual printer.'));
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('Removed printer'));
+    expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'native_print')).toHaveLength(1);
+  });
   it('does not send a broken receipt to the printer when artwork generation fails', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
     vi.mocked(renderReceiptPng).mockRejectedValueOnce(new Error('Rendering failed'));

@@ -16,7 +16,7 @@ import useOutboxStore from './store/outbox_store';
 import type OutboxState from './types/outbox_state';
 import offlineDb from './utils/offline_db';
 import syncOutbox from './utils/sync_outbox';
-import applyAppearance from './utils/apply_appearance';
+import { startAppearance } from './utils/apply_appearance';
 import isRecoverableSessionError from './utils/is_recoverable_session_error';
 
 // The PC Agent opens the installed PWA through the web+restora protocol.
@@ -83,7 +83,7 @@ if (!isDesktop) launchQueue?.setConsumer(({ targetURL }) => {
         : `${target.pathname}${target.search}${target.hash}`;
     if (!path) return;
     if (document.querySelector('form[data-dirty="true"]')) {
-      if (path === '/settings/printers') toast.info('Your current work is still open. Visit Settings → Printers when you are ready to reconnect this PC.');
+      if (path === '/settings/printers') toast.info('Your current work is still open. Visit Settings → Printing when you are ready to reconnect this PC.');
       return;
     }
     if (path !== `${window.location.pathname}${window.location.search}${window.location.hash}`) void router.navigate(path);
@@ -107,10 +107,11 @@ Promise.all([getCache.load(), offlineDb.get<Pick<OutboxState, 'items' | 'savedId
   })
   .finally(() => void syncOutbox());
 
+startAppearance();
+
 // Who is signed in is kept on the device for the next offline start; signing out forgets it and every saved answer.
 useAuthStore.subscribe(() => {
   const { me } = useAuthStore.getState();
-  applyAppearance(me?.workplace?.settings.appearance);
   if (me) void offlineDb.set('me', me);
   if (me === null) {
     void offlineDb.set('me', null);

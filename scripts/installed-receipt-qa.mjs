@@ -41,10 +41,20 @@ try {
       'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE, OPTIONS',
     } });
   });
-  // WebView2 maps a file, not an HTTP server with SPA rewrites. Reboot the
-  // packaged entry after routing /me to the fixture, then use the real UI.
+  // Load the bundled entry after installing the isolated API route, then exercise the native hash router.
   await page.waitForURL(url => url.origin + url.pathname === desktopEntry, { timeout: 30000 });
-  await page.reload({ waitUntil: 'domcontentloaded' });
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/me' && response.ok(), { timeout: 30000 }),
+    page.reload({ waitUntil: 'domcontentloaded' }),
+  ]);
+  await page.evaluate(() => { location.hash = '/settings/appearance'; });
+  await page.getByText('Espresso & Cream', { exact: true }).click();
+  await page.getByText('Paper', { exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'paper');
+  await page.reload();
+  await expect(page.getByRole('radio', { name: /Espresso & Cream/ })).toBeChecked();
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'paper');
+  if (writes.some(write => write.path === '/api/v1/settings')) throw Error('Appearance changed restaurant settings');
   if (!await page.evaluate(() => window.__RESTORA_DESKTOP__ === true)) throw Error('Not running the native desktop bundle');
   const newOrder = page.getByRole('link', { name: 'New order', exact: true }).first()
     .or(page.getByRole('button', { name: 'New order', exact: true }).first()).first();

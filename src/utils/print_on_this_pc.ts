@@ -51,23 +51,23 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     const fallback = printers.find(p => p.isDefault);
     const destinations: (Printer | undefined)[] = selected.length ? selected : fallback ? [undefined] : [];
     if (!destinations.length) {
-      reportError?.('Assign a receipt printer in Restora or select a Windows default printer.');
+      const job = kind === 'kitchen' ? 'kitchen slips' : 'customer receipts';
+      reportError?.(`Choose a printer for ${job} in Settings → Printing, or set a default printer in Windows.`);
       return false;
     }
     const orderKey = key ?? `${order._id}~manual-${crypto.randomUUID()}`;
-    let sent = false;
-    let failed = false;
+    const submitted: string[] = [];
+    const failures: string[] = [];
     for (const printer of destinations) {
       const items = kind === 'kitchen' && printer?.categoryIds.length
         ? order.items.filter(item => printer.categoryIds.includes(menu?.items.find(dish => dish._id === item.itemId)?.categoryId ?? ''))
         : order.items;
       if (desktopPrintScope() !== scope) return false;
       if (!items.length) continue;
+      const name = printer?.systemName ?? fallback?.name;
       try {
-        const name = printer?.systemName ?? fallback?.name;
         if (!name || !printers.some(p => p.name === name)) {
-          reportError?.('The selected Windows printer is no longer installed. Check printer settings.');
-          failed = true;
+          failures.push(`Windows cannot find “${name}”. Choose another printer in Settings → Printing.`);
           continue;
         }
         const width = await invoke<32 | 48>('native_printer_width', { printer: name });
@@ -86,13 +86,20 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           copies: 1,
         },
       });
-        sent = true;
+        submitted.push(name);
       } catch (error) {
-        reportError?.(error instanceof Error ? error.message : String(error));
-        failed = true;
+        failures.push(error instanceof Error ? error.message : String(error));
       }
     }
-    return sent && !failed;
+    if (failures.length) {
+      const partial = submitted.length ? `Already submitted to ${submitted.join(', ')}. Retrying may print another copy. ` : '';
+      reportError?.(partial + failures.join(' '));
+      return false;
+    }
+    if (!submitted.length && kind === 'kitchen') {
+      reportError?.('No items matched the kitchen categories assigned in Settings → Printing.');
+    }
+    return submitted.length > 0;
   }
 
   return false; // A browser never contacts a legacy agent.
