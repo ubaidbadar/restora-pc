@@ -165,7 +165,10 @@ jobs:
           (Get-FileHash 'submission.zip' -Algorithm SHA256).Hash
 
       - name: Record the packaged version
-        run: git push origin HEAD:main
+        run: |
+                git fetch origin main
+                        git rebase origin/main
+                                git push origin HEAD:main
 
       - name: Submit to Microsoft Store
         env:
