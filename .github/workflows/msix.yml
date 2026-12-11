@@ -18,10 +18,6 @@ on:
       - shared/**
   workflow_dispatch:
 
-env:
-  MSIX_VERSION: 0.2.1.0
-  PACKAGE_NAME: RestoraPOS-0.2.1.0.msix
-
 jobs:
   msix:
     runs-on: windows-latest
@@ -30,15 +26,27 @@ jobs:
       VITE_API_URL: https://restora.live
     steps:
       - uses: actions/checkout@v4
+      - name: Read Store package version from manifest
+        id: version
+        shell: pwsh
+        run: |
+          $manifest = [xml](Get-Content packaging/AppxManifest.xml)
+          $version = $manifest.Package.Identity.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+\.0$') { throw "Manifest version must end in .0, got $version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "package=RestoraPOS-$version.msix" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: yarn
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
+
       - name: Install dependencies
         run: yarn install --frozen-lockfile
+
       - name: Verify Store identity and assets
         shell: pwsh
         run: |
@@ -46,12 +54,13 @@ jobs:
           $identity = $manifest.Package.Identity
           if ($identity.Name -ne 'BadarDigital.RestoraPOS') { throw "Identity Name must be BadarDigital.RestoraPOS, got $($identity.Name)" }
           if ($identity.Publisher -ne 'CN=72D821D7-890E-4CCA-94D2-675D84F355AA') { throw "Publisher must be CN=72D821D7-890E-4CCA-94D2-675D84F355AA, got $($identity.Publisher)" }
-          if ($identity.Version -ne $env:MSIX_VERSION) { throw "Version must equal MSIX_VERSION ($env:MSIX_VERSION), got $($identity.Version)" }
           foreach ($asset in @('StoreLogo.png', 'Square44x44Logo.png', 'Square150x150Logo.png', 'Wide310x150Logo.png', 'SplashScreen.png')) {
             if (-not (Test-Path "packaging/Assets/$asset")) { throw "Missing asset: packaging/Assets/$asset" }
           }
+
       - name: Build the Tauri app
         run: yarn desktop:build
+
       - name: Stage the package
         shell: pwsh
         run: |
@@ -66,17 +75,19 @@ jobs:
           Copy-Item packaging/AppxManifest.xml $stage
           New-Item -ItemType Directory -Force -Path (Join-Path $stage 'Assets') | Out-Null
           Copy-Item packaging/Assets/*.png (Join-Path $stage 'Assets')
+
       - name: Pack the MSIX
         shell: pwsh
         run: |
           $makeAppx = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe' | Select-Object -First 1 -ExpandProperty FullName
           if (-not $makeAppx) { throw 'makeappx.exe not found' }
           $stage = Join-Path $env:RUNNER_TEMP 'msix-stage'
-          & $makeAppx pack /d $stage /p $env:PACKAGE_NAME /o /h SHA256
-          (Get-FileHash $env:PACKAGE_NAME -Algorithm SHA256).Hash
+          & $makeAppx pack /d $stage /p '${{ steps.version.outputs.package }}' /o /h SHA256
+          (Get-FileHash '${{ steps.version.outputs.package }}' -Algorithm SHA256).Hash
+
       - name: Upload the MSIX artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RestoraPOS-0.2.1.0-msix
-          path: RestoraPOS-0.2.1.0.msix
+          name: RestoraPOS-${{ steps.version.outputs.version }}-msix
+          path: ${{ steps.version.outputs.package }}
           if-no-files-found: error
