@@ -5,7 +5,6 @@ import settingsSchema from '../../constants/settings_schema';
 import type Settings from '../../types/settings';
 import Form from '../../ui/form';
 import toast from '../../utils/toast';
-import InvoiceFields from './invoice_fields';
 import ReceiptPreview from './receipt_preview';
 import RestaurantFields from './restaurant_fields';
 import SaveBar from './save_bar';
@@ -69,16 +68,13 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
 
         return (
           <div className="@container">
-            <div className="grid grid-cols-1 items-start gap-6 @min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(22.5rem,0.85fr)]">
-              <fieldset disabled={props.loading} className="@container flex min-w-0 flex-col gap-6">
-                <SectionCard title="Restaurant details">
+            <div className="grid grid-cols-1 gap-6 @min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(22.5rem,0.85fr)]">
+              <SectionCard wide title="Restaurant details" footer={footer}>
+                <fieldset disabled={props.loading} className="@container min-w-0">
                   <RestaurantFields {...props} />
-                </SectionCard>
-                <SectionCard title="Invoice settings" description="Applies to customer invoices across all branches." footer={footer}>
-                  <InvoiceFields {...props} />
                   {error}
-                </SectionCard>
-              </fieldset>
+                </fieldset>
+              </SectionCard>
               <SectionCard title="Invoice preview" flush>
                 <ReceiptPreview control={props.control} />
               </SectionCard>
