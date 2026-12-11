@@ -63,7 +63,7 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
       if (!body) return;
       const fit = () => {
         const height = Math.ceil(body.getBoundingClientRect().height);
-        if (height !== frame.clientHeight) frame.style.height = `${height}px`;
+        if (frame.style.height !== `${height}px`) frame.style.height = `${height}px`;
       };
       fit();
       if (typeof ResizeObserver !== 'undefined') {
@@ -92,13 +92,13 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
         <Select className="min-w-0" label="Paper width" value={paper} onChange={event => setPaper(event.target.value as '80' | '58')}
           options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]} />
       </div>
-      <div className="flex justify-center rounded-control border border-border bg-sunken px-2 py-5">
+      <div className="flex justify-center items-start rounded-control border border-border bg-sunken p-2">
         <iframe
           ref={frameRef}
           title="Receipt preview"
           sandbox="allow-same-origin"
-          srcDoc={html.replace('</head>', '<style>html { background: white; overflow: hidden; } body { max-width: 100%; overflow-wrap: anywhere; }</style></head>')}
-          className={`block max-w-full shrink-0 shadow-card ${paper === '80' ? 'w-[80mm]' : 'w-[58mm]'}`}
+          srcDoc={html.replace('</head>', '<style>html { background: white; overflow: hidden; } body { max-width: 100%; overflow-wrap: anywhere; padding-top: 16px; }</style></head>')}
+          className={`block min-h-125 max-w-full shrink-0 rounded-small shadow-card ${paper === '80' ? 'w-[80mm]' : 'w-[58mm]'}`}
         />
       </div>
       <p className="text-center text-xs text-muted">Sample invoice updates as you edit.</p>
