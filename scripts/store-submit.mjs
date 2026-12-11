@@ -79,13 +79,38 @@ async function main() {
   const token = await getAccessToken(tenantId, clientId, clientSecret);
   console.log('Access token obtained.');
 
-  // If a draft submission is already pending, do not touch it — the next
-  // push retries. Never delete a submission from CI.
+  // If a submission is already pending, leave it alone when it is genuinely
+  // in flight (committed and heading for certification) — the next push
+  // retries. But a submission left in PendingCommit/CommitFailed was created
+  // by a run that died before committing (e.g. run #4's 400 on the package
+  // list); it can never enter certification, so delete it and carry on.
   const app = await api(`/${appId}`, { token });
   if (!app.ok) throw new Error(`Failed to read application ${appId}: HTTP ${app.status} ${JSON.stringify(app.body)}`);
-  if (app.body.pendingApplicationSubmission) {
-    console.log('SKIP: a submission is already pending for this app. Leaving it alone; the next push will retry.');
-    return;
+  const pending = app.body.pendingApplicationSubmission;
+  if (pending) {
+    const pendingId = pending.id;
+    if (!pendingId) {
+      console.log('SKIP: a submission is pending but its id is unknown. Leaving it alone; the next push will retry.');
+      return;
+    }
+    const pendingStatus = await api(`/${appId}/submissions/${pendingId}/status`, { token });
+    const state = pendingStatus.ok ? pendingStatus.body.status : null;
+    console.log(`Found pending submission ${pendingId} (status: ${state}).`);
+    if (state === 'PendingCommit' || state === 'CommitFailed') {
+      console.log(`Deleting orphaned submission ${pendingId} (status ${state}) so a fresh one can be created.`);
+      const deleted = await api(`/${appId}/submissions/${pendingId}`, { method: 'DELETE', token });
+      if (!deleted.ok) {
+        if (deleted.status === 404 || deleted.status === 409) {
+          console.log(`SKIP: could not delete orphaned submission ${pendingId} (HTTP ${deleted.status}); it may have moved on. Leaving it alone; the next push will retry.`);
+          return;
+        }
+        throw new Error(`Failed to delete orphaned submission ${pendingId}: HTTP ${deleted.status} ${JSON.stringify(deleted.body)}`);
+      }
+      console.log(`Deleted orphaned submission ${pendingId}.`);
+    } else {
+      console.log('SKIP: a submission is already in flight for this app. Leaving it alone; the next push will retry.');
+      return;
+    }
   }
 
   // Create a new submission (a clone of the last published one).
@@ -104,7 +129,14 @@ async function main() {
   console.log(`Created submission ${submissionId}.`);
 
   // Point the submission at the new package and set "What's new".
-  submission.applicationPackages = [{ fileName: msixName, fileStatus: 'PendingUpload' }];
+  // The Store rejects an update that drops existing packages, so carry every
+  // existing package forward marked PendingDelete (this app ships one X64
+  // package, so the old version is fully replaced by the new one).
+  const existingPackages = Array.isArray(submission.applicationPackages) ? submission.applicationPackages : [];
+  submission.applicationPackages = [
+    ...existingPackages.map((pkg) => ({ ...pkg, fileStatus: 'PendingDelete' })),
+    { fileName: msixName, fileStatus: 'PendingUpload' },
+  ];
   if (submission.listings && submission.listings['en-us'] && submission.listings['en-us'].baseListing) {
     submission.listings['en-us'].baseListing.releaseNotes = releaseNotes;
   } else {
