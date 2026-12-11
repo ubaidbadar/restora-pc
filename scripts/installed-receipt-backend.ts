@@ -28,6 +28,10 @@ const logo = await sharp({ create: { width: 128, height: 128, channels: 3, backg
 await Restaurant.updateOne({ _id: restaurant.restaurantId }, { $set: { logo: 'data:image/png;base64,' + logo.toString('base64') } });
 const category = await setup('/menu/categories', 'POST', { name: 'Karahi' });
 await setup('/menu/items', 'POST', { categoryId: category._id, name: 'Chicken Karahi', sizes: [{ price: 1000 }] });
+for (let number = 1; number <= 8; number += 1) {
+  const name = 'Receipt QA side ' + String(number).padStart(2, '0');
+  await setup('/menu/items', 'POST', { categoryId: category._id, name, sizes: [{ price: 100 }] });
+}
 const server = Bun.serve({
   hostname: '127.0.0.1', port: 18764, idleTimeout: 60,
   async fetch(request) {
