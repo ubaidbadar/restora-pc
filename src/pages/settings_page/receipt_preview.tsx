@@ -55,16 +55,22 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
   useEffect(() => {
     const frame = frameRef.current!;
     let observer: ResizeObserver | undefined;
+    let animationFrame = 0;
     const measure = () => {
       observer?.disconnect();
+      cancelAnimationFrame(animationFrame);
       const body = frame.contentDocument?.body;
       if (!body) return;
       const fit = () => {
-        frame.style.height = `${Math.ceil(body.getBoundingClientRect().height)}px`;
+        const height = Math.ceil(body.getBoundingClientRect().height);
+        if (height !== frame.clientHeight) frame.style.height = `${height}px`;
       };
       fit();
       if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(fit);
+        observer = new ResizeObserver(() => {
+          cancelAnimationFrame(animationFrame);
+          animationFrame = requestAnimationFrame(fit);
+        });
         observer.observe(body);
       }
     };
@@ -74,15 +80,16 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
     return () => {
       frame.removeEventListener('load', measure);
       observer?.disconnect();
+      cancelAnimationFrame(animationFrame);
     };
   }, []);
 
   return (
     <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
       <div className="grid grid-cols-2 gap-3 text-sm">
-        <Select label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
+        <Select className="min-w-0" label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
           options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))} />
-        <Select label="Paper width" value={paper} onChange={event => setPaper(event.target.value as '80' | '58')}
+        <Select className="min-w-0" label="Paper width" value={paper} onChange={event => setPaper(event.target.value as '80' | '58')}
           options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]} />
       </div>
       <div className="flex justify-center rounded-control border border-border bg-sunken px-2 py-5">
@@ -90,7 +97,7 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
           ref={frameRef}
           title="Receipt preview"
           sandbox="allow-same-origin"
-          srcDoc={html.replace('</head>', '<style>html { background: white; } body { max-width: 100%; overflow-wrap: anywhere; }</style></head>')}
+          srcDoc={html.replace('</head>', '<style>html { background: white; overflow: hidden; } body { max-width: 100%; overflow-wrap: anywhere; }</style></head>')}
           className={`block max-w-full shrink-0 shadow-card ${paper === '80' ? 'w-[80mm]' : 'w-[58mm]'}`}
         />
       </div>

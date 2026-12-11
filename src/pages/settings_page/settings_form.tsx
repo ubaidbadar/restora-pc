@@ -69,7 +69,7 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
 
         return (
           <div className="@container">
-            <div className="grid items-start gap-6 @min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(22.5rem,0.85fr)]">
+            <div className="grid grid-cols-1 items-start gap-6 @min-[42rem]:grid-cols-[minmax(0,1fr)_minmax(22.5rem,0.85fr)]">
               <fieldset disabled={props.loading} className="@container flex min-w-0 flex-col gap-6">
                 <SectionCard title="Restaurant details">
                   <RestaurantFields {...props} />
