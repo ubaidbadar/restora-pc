@@ -99,7 +99,7 @@ const STYLES = `
   .receipt.light .name { text-transform: uppercase; }
   .receipt.light .rule.solid { border-top-style: solid; border-top-color: #111; }
   .receipt.light .verification { display: flex; align-items: center; justify-content: flex-start; gap: calc(16 * var(--u)); margin-top: var(--divider-gap); padding: var(--divider-gap) 0; border-top: calc(2 * var(--u)) dashed #aaa; border-bottom: calc(2 * var(--u)) dashed #aaa; text-align: left; }
-  .receipt.light .verification svg { width: calc(100 * var(--u)); height: calc(100 * var(--u)); max-width: 100%; margin: 0; flex: none; border: 1px solid #ddd; border-radius: calc(4 * var(--u)); padding: calc(4 * var(--u)); }
+  .receipt.light .verification svg { width: max(10.5mm, calc(88 * var(--u))); height: max(10.5mm, calc(88 * var(--u))); max-width: 100%; margin: 0; flex: none; border: 0; padding: 0; }
   .receipt.light .verification-copy { flex: 1; min-width: 0; }
   .receipt.light .verification-copy p:first-child { font-weight: 700; }
   .receipt.light .verification-copy p + p { margin-top: calc(5 * var(--u)); }
