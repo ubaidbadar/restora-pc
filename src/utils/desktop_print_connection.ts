@@ -1,3 +1,4 @@
+import printerWidth from './printer_width';
 import axios from 'axios';
 import { invoke } from '@tauri-apps/api/core';
 import api from '../config/api';
@@ -67,14 +68,14 @@ export async function loadPrinterAssignments(scope: string): Promise<Printer[]> 
   const [connection, edits] = await Promise.all([loadDesktopConnection(scope), pendingAssignments(scope)]);
   return [...(connection?.printers ?? []).filter(p => !edits.some(e => e.systemName === p.systemName)), ...edits];
 }
-export async function savePrinterAssignment(scope: string, name: string, values: Pick<Printer, 'prints' | 'categoryIds'>) {
+export async function savePrinterAssignment(scope: string, name: string, values: Pick<Printer, 'prints' | 'categoryIds'> & Partial<Pick<Printer, 'label' | 'width'>>) {
   if (!scope || desktopPrintScope() !== scope || !can(useAuthStore.getState().me?.workplace, 'devices:manage')) throw Error('Printing permission required');
   // Taking every job away stays possible for a printer that is gone.
   if (values.prints.length && !(await listWindowsPrinters()).some(p => p.name === name)) throw Error('Printer is no longer installed');
   const saved = await loadPrinterAssignments(scope);
   if (desktopPrintScope() !== scope) throw Error('Restaurant changed');
   const old = saved.find(p => p.systemName === name);
-  const edit: Printer = { systemName: name, label: old?.label ?? name.slice(0, 30), present: true, width: old?.width ?? 48, copies: old?.copies ?? 1, prints: values.prints, categoryIds: values.prints.includes('kitchen') ? values.categoryIds : [] };
+  const edit: Printer = { systemName: name, label: values.label ?? old?.label ?? name.slice(0, 30), present: true, width: values.width ?? old?.width ?? 48, copies: old?.copies ?? 1, prints: values.prints, categoryIds: values.prints.includes('kitchen') ? values.categoryIds : [] };
   const edits = [...(await pendingAssignments(scope)).filter(p => p.systemName !== name), edit];
   if (desktopPrintScope() !== scope) throw Error('Restaurant changed');
   if (await offlineDb.set(pendingKey(scope), edits) === undefined) throw Error('Could not save printing preferences on this PC');
@@ -151,6 +152,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
         const branch = workplace?.branch;
         const get = (key: string, fallback?: string) => typeof job.header[key] === 'string' ? job.header[key] as string : fallback;
         const header: ReceiptHeader = {
+          layout: job.header.layout === 'professional' || job.header.layout === 'light' ? job.header.layout : undefined,
           restaurant: get('restaurant', restaurant?.name),
           logo: get('logo', restaurant?.logo),
           branch: get('branch', branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined),
@@ -161,7 +163,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
           showVerificationQr: job.header.showVerificationQr === true,
         };
         const logoData = job.kind === 'receipt' ? await receiptLogo(header.logo, restaurant?._id ?? '') : undefined;
-        const width = await invoke<32 | 48>('native_printer_width', { printer: job.printer });
+        const width = await printerWidth(job.printer, job.width);
         const receiptPng = job.kind === 'receipt' ? await renderReceiptPng(job.order, width, header, logoData) : undefined;
         if (!current()) break;
         await invoke('native_print', { request: { ...job, branchId: linked.branchId, width, copies: 1, receiptPng } });

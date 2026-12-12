@@ -1,3 +1,4 @@
+import { getBrowserPaperWidth, getReceiptLayout, type ReceiptLayout } from './browser_paper_width';
 import ORDER_TYPE_LABELS from '../constants/order_type_labels';
 import PAYMENT_LABELS from '../constants/payment_labels';
 import useAuthStore from '../store/auth_store';
@@ -20,6 +21,11 @@ const line = (label: string, value: string, className = '') => `<div class="line
 
 const STYLES = `
   * { box-sizing: border-box; }
+  body, .receipt-sheet { overflow-wrap: anywhere; background: white; }
+  .receipt td + td, .receipt th + th { padding-inline-start: calc(5 * var(--u)); }
+  .receipt .line > span:last-child { max-width: 64%; }
+  .receipt .token b { min-width: 0; overflow-wrap: anywhere; }
+  tr, .grand, .verification { break-inside: avoid; }
   body, .receipt-sheet { width: 72mm; margin: 0 auto; padding: 4mm 0 6mm; font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #000; font-variant-numeric: tabular-nums; }
   p { margin: 0; }
   .center { text-align: center; }
@@ -65,6 +71,7 @@ const STYLES = `
   .receipt col:nth-child(3) { width: 19%; }
   .receipt col:nth-child(4) { width: 26%; }
   .receipt th, .receipt td { text-align: right; padding: 0; line-height: 1.15; overflow-wrap: anywhere; white-space: normal; }
+  .receipt td.num { font-variant-numeric: tabular-nums; font-size: .94em; }
   .receipt th:first-child, .receipt td:first-child { text-align: left; }
   .receipt th { font-size: calc(20 * var(--u)); font-weight: 700; letter-spacing: 0; padding-bottom: var(--divider-gap); border-bottom: calc(2 * var(--u)) solid #000; }
   .receipt tbody tr:first-child td { padding-top: var(--divider-gap); }
@@ -89,11 +96,22 @@ const STYLES = `
   .receipt .status { margin-top: var(--divider-gap); padding: calc(8 * var(--u)); border: calc(3 * var(--u)) solid #000; font-size: calc(26 * var(--u)); font-weight: 700; text-align: center; }
 `;
 
-/**
- * Prints an order on an 80 mm receipt printer through the browser's print dialog: the kitchen slip (what to cook, big,
- * no prices) or the customer's receipt. Optional lines (tax numbers, branch phone, closing line) are left off while empty.
- */
+const PROFESSIONAL = `
+  .receipt { --divider-gap: calc(19 * var(--u)); --row-gap: calc(16 * var(--u)); padding-block: calc(26 * var(--u)); }
+  .receipt .head { align-items: stretch; gap: calc(15 * var(--u)); }
+  .receipt .name { font-size: calc(34 * var(--u)); }
+  .receipt .rule { border-top-style: solid; }
+  .receipt .line, .receipt td { line-height: 1.32; }
+  .receipt tbody tr + tr td { border-top: 1px dotted #777; }
+  .receipt tbody td { padding-bottom: var(--row-gap); }
+  .receipt .grand { border-top: 3px double black; font-size: calc(32 * var(--u)); }
+  .receipt .stamp { position: relative; inset: auto; align-self: center; transform: none; width: auto; padding: 1mm 3mm; opacity: 1; }
+  .receipt .stamp b { font-size: calc(28 * var(--u)); }
+  .receipt .footer { padding-top: var(--divider-gap); border-top: 1px solid black; }
+`;
+
 export interface ReceiptHeader {
+  layout?: ReceiptLayout;
   restaurant?: string;
   logo?: string;
   branch?: string;
@@ -105,6 +123,7 @@ export interface ReceiptHeader {
 }
 
 export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width: 32 | 48 = 48, override?: ReceiptHeader) {
+  const professional = kind === 'receipt' && (override?.layout ?? getReceiptLayout()) === 'professional';
   const workplace = useAuthStore.getState().me?.workplace;
   const settings = workplace?.settings;
   const branch = workplace?.branch;
@@ -183,7 +202,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
       </div>`
     : '';
 
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt { --u: calc(48mm / 440); font-size: calc(23 * var(--u)); } .receipt col:nth-child(1) { width: 40%; } .receipt col:nth-child(3) { width: 21%; } .receipt col:nth-child(4) { width: 28%; } .receipt th { font-size: calc(17 * var(--u)); }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Order #${escape(String(order.dailyToken))}</title><style>${STYLES}${professional ? PROFESSIONAL : ''}${width === 32 ? 'body, .receipt-sheet { width: 48mm; font-size: 12px; } .num { padding-left: 1mm; } .receipt { --u: calc(48mm / 440); font-size: calc(23 * var(--u)); } .receipt col:nth-child(1) { width: 36%; } .receipt col:nth-child(3) { width: 24%; } .receipt col:nth-child(4) { width: 29%; } .receipt th { font-size: calc(17 * var(--u)); }' : ''} td:first-child { overflow-wrap: anywhere; } .line span:last-child { overflow-wrap: anywhere; min-width: 0; }</style></head>
     <body class="${kind}">
       <div class="head center">${header.filter(Boolean).join('')}</div>
       <hr class="rule">
@@ -198,11 +217,15 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
 }
 
 export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
-  const html = buildPrintHtml(order, kind);
+  const paper = getBrowserPaperWidth();
+  printDocument(buildPrintHtml(order, kind, paper === '58' ? 32 : 48), paper);
+}
+
+export function printDocument(html: string, paper: '58' | '80') {
   // A hidden frame rather than a new window: no pop-up blocker, and it works in the installed app.
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
-  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:80mm;height:1px;border:0;visibility:hidden';
+  frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${paper}mm;height:1px;border:0;visibility:hidden`;
   frame.srcdoc = html;
   frame.addEventListener('load', () => {
     const doc = frame.contentDocument;
@@ -210,12 +233,11 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
     void doc.fonts.ready.then(() => {
       const heightMm = Math.ceil((doc.body.getBoundingClientRect().height * 25.4) / 96) + 1;
       const page = doc.createElement('style');
-      page.textContent = '@page { size: 80mm ' + heightMm + 'mm; margin: 0; }';
+      page.textContent = `@page { size: ${paper}mm ${heightMm}mm; margin: 0; }`;
       doc.head.appendChild(page);
       frame.contentWindow?.addEventListener('afterprint', () => frame.remove(), { once: true });
       frame.contentWindow?.print();
     }).catch(() => frame.remove());
   }, { once: true });
   document.body.appendChild(frame);
-
 }

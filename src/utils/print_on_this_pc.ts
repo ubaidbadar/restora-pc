@@ -1,3 +1,4 @@
+import printerWidth from './printer_width';
 import getCache from '../store/get_cache';
 import useAuthStore from '../store/auth_store';
 import type Menu from '../types/menu';
@@ -70,7 +71,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           failures.push(`Windows cannot find “${name}”. Choose another printer in Settings → Printing.`);
           continue;
         }
-        const width = await invoke<32 | 48>('native_printer_width', { printer: name });
+        const width = await printerWidth(name, printer?.width);
         const receiptPng = kind === 'receipt' ? await renderReceiptPng(order, width, header, logoData) : undefined;
         if (desktopPrintScope() !== scope) return false;
         await invoke('native_print', {

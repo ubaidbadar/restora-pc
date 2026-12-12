@@ -1,3 +1,5 @@
+import useReceiptShortcut from '../hooks/useReceiptShortcut';
+import printOrder from '../utils/print_order';
 import { useState } from 'react';
 import type Order from '../types/order';
 import Tabs from '../ui/tabs';
@@ -7,6 +9,7 @@ import OrderTimeline from './order_timeline';
 /** An order in a drawer: what it is now, or everything that happened to it (History). */
 export default function OrderView({ order }: { order: Order }) {
   const [tab, setTab] = useState<'details' | 'history'>('details');
+  useReceiptShortcut(() => printOrder(order, 'receipt'));
   return (
     <div className="flex flex-col gap-5">
       <Tabs

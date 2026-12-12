@@ -10,7 +10,7 @@ export default function AgentRow({ agent, categories, onSaved }: {
   categories: MenuCategory[];
   onSaved: (agent: PrintAgent) => void;
 }) {
-  const online = !!agent.lastSeenAt && minutesSince(agent.lastSeenAt) < 2;
+  const online = !!agent.lastSeenAt && minutesSince(agent.lastSeenAt) < 1;
   return (
     <li className="py-3">
       <div className="flex items-center gap-2 px-5 sm:px-6">

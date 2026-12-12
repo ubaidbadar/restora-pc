@@ -17,7 +17,26 @@ describe('receipt preview', () => {
   beforeEach(() => {
     useAuthStore.getState().setMe(sampleMe());
   });
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+  });
+
+  it('remembers the receipt style and intercepts Ctrl+P only while mounted', () => {
+    const { unmount } = render(<Unsaved />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Receipt style' }), { target: { value: 'professional' } });
+    const preview = screen.getByTitle('Receipt preview').getAttribute('srcdoc');
+    expect(preview).toContain('3px double black');
+    const shortcut = () => fireEvent.keyDown(window, { key: 'p', ctrlKey: true });
+    expect(shortcut()).toBe(false);
+    const frame = document.querySelector('iframe[aria-hidden="true"]');
+    expect(frame?.getAttribute('srcdoc')).toBe(preview);
+    frame?.remove();
+    unmount();
+    expect(shortcut()).toBe(true);
+    render(<Unsaved />);
+    expect((screen.getByRole('combobox', { name: 'Receipt style' }) as HTMLSelectElement).value).toBe('professional');
+  });
 
   it('shows what is typed with the branch of this restaurant, on either paper', () => {
     render(<Unsaved />);
