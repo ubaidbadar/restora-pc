@@ -184,11 +184,14 @@ try {
     await reference.setContent(result.html);
     await reference.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images, image => image.decode())); });
     await reference.locator('body').screenshot({ path: join(out, 'web-' + width + '.png') });
+    const lightQr = await reference.locator('.verification svg').boundingBox();
     await reference.close();
     const professionalReference = await browser.newPage({ viewport: { width: 303, height: 1400 }, deviceScaleFactor: 2 });
     await professionalReference.setContent(result.professionalHtml);
     await professionalReference.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images, image => image.decode())); });
     await professionalReference.locator('body').screenshot({ path: join(out, 'web-professional-' + width + '.png') });
+    const professionalQr = await professionalReference.locator('.verification svg').boundingBox();
+    if (!lightQr || !professionalQr || lightQr.width >= professionalQr.width * 0.7 || Math.abs(lightQr.width - lightQr.height) > 0.1) throw Error('Light QR must be square and substantially smaller than Professional');
     await professionalReference.close();
   }
   console.log('PASS: rendered paid four-column logo receipts at both widths.');
