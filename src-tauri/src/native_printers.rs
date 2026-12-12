@@ -11,6 +11,13 @@ use std::{
 };
 use tauri::{State, WebviewWindow};
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReceiptDocument {
+    html: String,
+    height_mm: f64,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrinterInfo {
@@ -35,6 +42,8 @@ pub struct PrintRequest {
     logo_data: Option<Vec<u8>>,
     #[serde(default)]
     receipt_png: Option<Vec<u8>>,
+    #[serde(default)]
+    receipt_document: Option<ReceiptDocument>,
     #[serde(default)]
     width: Option<usize>,
     #[serde(default)]
@@ -68,7 +77,12 @@ impl PrintState {
         }
     }
 
+    #[cfg(test)]
     fn submit(&self, request: PrintRequest) -> Result<PrintResult, String> {
+        self.submit_with_window(request, None)
+    }
+
+    fn submit_with_window(&self, request: PrintRequest, window: Option<&WebviewWindow>) -> Result<PrintResult, String> {
         if request.branch_id.trim().is_empty()
             || request.branch_id.len() > 100
             || request.order_key.trim().is_empty()
@@ -102,6 +116,15 @@ impl PrintState {
         if !matches!(mode, "driver" | "raw") {
             return Err("Unknown printer mode".into());
         }
+        let document = request.receipt_document.as_ref();
+        if let Some(doc) = document {
+            if request.kind != "receipt" || mode != "driver" || request.receipt_png.is_some() || !doc.height_mm.is_finite() || !(3.0..=2700.0).contains(&doc.height_mm) || doc.html.len() > 1_800_000 || !doc.html.starts_with("<!doctype html><html><head>") {
+                return Err("Invalid embedded receipt document or printer mode".into());
+            }
+        }
+        if request.kind == "receipt" && mode == "driver" && document.is_none() && window.is_some() {
+            return Err("Customer receipts require the embedded HTML document".into());
+        }
         let mut header = request.header;
         header.logo_file = request
             .logo_data
@@ -111,7 +134,7 @@ impl PrintState {
             Some(_) => return Err("Receipt artwork is only valid for customer receipts".into()),
             None => None,
         };
-        let bytes = if let Some(image) = &receipt {
+        let bytes = if document.is_some() { Some(Vec::new()) } else if let Some(image) = &receipt {
             Some(if mode == "raw" { crate::driver_print::raw_receipt(image, width)? } else { Vec::new() })
         } else if mode == "raw" {
             slips::render(&request.kind, &request.order, &header, width)
@@ -150,7 +173,9 @@ impl PrintState {
                 return Err("The selected Windows printer is not currently installed".into());
             }
             check_printer_status(&printer)?;
-            if mode == "raw" {
+            if let Some(doc) = document {
+                print_html(window.ok_or("Missing native print window")?, &printer, width, doc)?;
+            } else if mode == "raw" {
                 submit_raw(&printer, &bytes)?;
             } else if let Some(image) = &receipt {
                 crate::driver_print::submit_receipt(&printer, image, width)?;
@@ -268,9 +293,105 @@ pub async fn native_print(
     // Windows spooler calls block (including bad printer drivers); isolate from UI.
     // State is owned by the Tauri process, not a background network server.
     let worker = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || worker.submit(request))
+    tauri::async_runtime::spawn_blocking(move || worker.submit_with_window(request, Some(&webview)))
         .await
         .map_err(|error| error.to_string())?
+}
+
+// A separate, non-interactive WebView2 loads the receipt without a server or
+// an intermediate full-page bitmap. Only the printer driver renders the final dots.
+#[cfg(windows)]
+fn print_html(parent: &WebviewWindow, printer: &str, width: usize, doc: &ReceiptDocument) -> Result<(), String> {
+    use std::{sync::{mpsc, atomic::{AtomicU64, Ordering}}, time::Duration};
+    use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse};
+    use webview2_com::{
+        NavigationCompletedEventHandler, PrintCompletedHandler, take_pwstr,
+        Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_2, ICoreWebView2_16, ICoreWebView2Environment6,
+            ICoreWebView2PrintSettings2, COREWEBVIEW2_PRINT_MEDIA_SIZE_CUSTOM,
+            COREWEBVIEW2_PRINT_STATUS_SUCCEEDED,
+        },
+    };
+    use windows::core::{HSTRING, Interface, PWSTR};
+
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let label = format!("receipt-print-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let paper = if width == 32 { 58.0 } else { 80.0 };
+    let height = doc.height_mm;
+    let html = doc.html.replacen("<head>", "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>Restora embedded receipt</title>", 1);
+    let printer = printer.to_owned();
+    let window = WebviewWindowBuilder::new(parent.app_handle(), label, WebviewUrl::External(tauri::Url::parse("about:blank").map_err(|e| e.to_string())?))
+        .visible(false)
+        .inner_size(paper * 96.0 / 25.4, 600.0)
+        .on_navigation(|url| url.as_str() == "about:blank")
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .build().map_err(|e| e.to_string())?;
+    let (tx, rx) = mpsc::channel::<Result<(), String>>();
+    let setup_tx = tx.clone();
+    let setup = window.with_webview(move |webview| unsafe {
+        let result = (|| -> windows::core::Result<()> {
+            let core = webview.controller().CoreWebView2()?;
+            let settings = core.Settings()?;
+            settings.SetIsScriptEnabled(false)?;
+            settings.SetIsWebMessageEnabled(false)?;
+            settings.SetAreHostObjectsAllowed(false)?;
+            let ready_tx = tx.clone();
+            let mut started = false;
+            let handler = NavigationCompletedEventHandler::create(Box::new(move |sender, _args| {
+                if started { return Ok(()); }
+                let Some(core) = sender else { return Ok(()); };
+                let mut title = PWSTR::null();
+                core.DocumentTitle(&mut title)?;
+                if take_pwstr(title) != "Restora embedded receipt" { return Ok(()); }
+                started = true;
+                let done_tx = ready_tx.clone();
+                let result = (|| -> windows::core::Result<()> {
+                    let env = core.cast::<ICoreWebView2_2>()?.Environment()?.cast::<ICoreWebView2Environment6>()?;
+                    let settings = env.CreatePrintSettings()?;
+                    let extended = settings.cast::<ICoreWebView2PrintSettings2>()?;
+                    extended.SetPrinterName(&HSTRING::from(&printer))?;
+                    extended.SetMediaSize(COREWEBVIEW2_PRINT_MEDIA_SIZE_CUSTOM)?;
+                    settings.SetPageWidth(paper / 25.4)?;
+                    settings.SetPageHeight(height / 25.4)?;
+                    settings.SetMarginTop(0.0)?;
+                    settings.SetMarginBottom(0.0)?;
+                    settings.SetMarginLeft(0.0)?;
+                    settings.SetMarginRight(0.0)?;
+                    settings.SetScaleFactor(1.0)?;
+                    settings.SetShouldPrintBackgrounds(true)?;
+                    settings.SetShouldPrintHeaderAndFooter(false)?;
+                    let completed = PrintCompletedHandler::create(Box::new(move |error, status| {
+                        let result = error.map_err(|e| e.to_string()).and_then(|()| {
+                            if status == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED { Ok(()) }
+                            else { Err(format!("WebView2 printer submission failed: {}", status.0)) }
+                        });
+                        let _ = done_tx.send(result);
+                        Ok(())
+                    }));
+                    core.cast::<ICoreWebView2_16>()?.Print(&settings, &completed)?;
+                    Ok(())
+                })();
+                if let Err(error) = result { let _ = ready_tx.send(Err(error.to_string())); }
+                Ok(())
+            }));
+            let mut token = 0;
+            core.add_NavigationCompleted(&handler, &mut token)?;
+            core.NavigateToString(&HSTRING::from(html))?;
+            Ok(())
+        })();
+        if let Err(error) = result { let _ = setup_tx.send(Err(error.to_string())); }
+    });
+    let result = match setup {
+        Ok(()) => rx.recv_timeout(Duration::from_secs(90)).map_err(|_| "Windows did not confirm receipt submission. Check the printer before retrying.".to_string()).and_then(|result| result),
+        Err(error) => Err(error.to_string()),
+    };
+    let _ = window.destroy();
+    result
+}
+
+#[cfg(not(windows))]
+fn print_html(_parent: &WebviewWindow, _printer: &str, _width: usize, _doc: &ReceiptDocument) -> Result<(), String> {
+    Err("Native HTML printing requires Windows".into())
 }
 
 #[cfg(windows)]
