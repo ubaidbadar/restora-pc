@@ -46,5 +46,7 @@ if len(sys.argv) > 2:
     assert len(pdf) == 1, "Windows split a single receipt"
     pix = pdf[0].get_pixmap(matrix=fitz.Matrix(3, 3), alpha=False)
     printed = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-    printed.save(root / "windows-pdf.png")
-    compare(Image.open(root / "receipt-48.png"), printed, "Actual Windows PDF/browser artwork")
+    layout = sys.argv[3] if len(sys.argv) > 3 else "light"
+    printed.save(root / ("windows-professional-pdf.png" if layout == "professional" else "windows-pdf.png"))
+    expected = root / ("professional-48.png" if layout == "professional" else "receipt-48.png")
+    compare(Image.open(expected), printed, "Actual Windows PDF/" + layout + " browser artwork")
