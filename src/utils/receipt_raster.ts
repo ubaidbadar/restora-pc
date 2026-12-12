@@ -1,5 +1,5 @@
 import type Order from '../types/order';
-import { buildPrintHtml, rollHeightMm, type ReceiptHeader } from './print_order';
+import { buildPrintHtml, mountPrintFrame, type ReceiptHeader } from './print_order';
 import toast from './toast';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -106,30 +106,11 @@ export async function prepareReceiptDocument(order: Order, width: 32 | 48, heade
   const logo = await embeddedLogo(header.logo, logoData).catch(() => undefined);
   if (header.logo && !logo) toast.warning('The logo could not be loaded, so the receipt prints without it.');
   const html = buildPrintHtml(order, 'receipt', width, { ...header, logo });
-  const paper = width === 32 ? 58 : 80;
-  const frame = document.createElement('iframe');
-  frame.setAttribute('aria-hidden', 'true');
-  frame.setAttribute('sandbox', 'allow-same-origin');
-  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + paper + 'mm;height:1px;border:0;visibility:hidden';
-  frame.srcdoc = html;
+  const { frame, ready } = mountPrintFrame(html, width === 32 ? '58' : '80');
   try {
-    await new Promise<void>((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error('Receipt layout timed out')), 8000);
-      frame.addEventListener('load', () => { clearTimeout(timeout); resolve(); }, { once: true });
-      document.body.appendChild(frame);
-    });
-    const doc = frame.contentDocument;
-    if (!doc) throw new Error('Receipt layout unavailable');
-    await Promise.all(Array.from(doc.images, image => image.decode()));
-    await doc.fonts.ready;
-    const bounds = doc.body.getBoundingClientRect();
-    if (bounds.height <= 0 || bounds.height > 10000 || doc.body.scrollWidth > Math.ceil(bounds.width) + 1) {
-      throw new Error('Receipt does not fit the selected paper');
-    }
-    const heightMm = rollHeightMm(bounds.height);
+    const { doc, heightMm } = await ready;
     const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">';
-    const page = '<style>@page { size: ' + paper + 'mm ' + heightMm + 'mm; margin: 0; }</style>';
-    const embedded = html.replace('<head>', '<head>' + policy).replace('</head>', page + '</head>');
+    const embedded = '<!doctype html>' + doc.documentElement.outerHTML.replace('<head>', '<head>' + policy);
     if (new TextEncoder().encode(embedded).length > 1_800_000) throw new Error('Embedded receipt document is too large');
     return { html: embedded, heightMm };
   } finally {
