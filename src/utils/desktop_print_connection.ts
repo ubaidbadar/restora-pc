@@ -155,7 +155,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
           layout: job.header.layout === 'professional' || job.header.layout === 'light' ? job.header.layout : undefined,
           restaurant: get('restaurant', restaurant?.name),
           logo: get('logo', restaurant?.logo),
-          branch: get('branch', branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined),
+          branch: get('branch', branch ? [branch.name, [branch.address, branch.area, branch.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : undefined),
           phone: get('phone', branch?.phone),
           ntn: get('ntn', workplace?.settings.receipt?.ntn),
           strn: get('strn', workplace?.settings.receipt?.strn),
