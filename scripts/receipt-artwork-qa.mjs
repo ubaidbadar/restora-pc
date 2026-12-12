@@ -32,7 +32,7 @@ try {
   for (const width of [48, 32]) {
     const result = await page.evaluate(async ({ order, width }) => {
       const { buildPrintHtml } = await import('/src/utils/print_order.ts');
-      const { renderReceiptPng } = await import('/src/utils/receipt_raster.ts');
+      const { renderReceiptPng, prepareReceiptDocument } = await import('/src/utils/receipt_raster.ts');
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 128;
       const ctx = canvas.getContext('2d');
@@ -60,6 +60,21 @@ try {
         throw new Error('Light receipt template lost required invoice content');
       }
       const professionalHeader = { ...header, layout: 'professional' };
+      const documents = [];
+      for (const candidate of [header, professionalHeader]) {
+        for (const showVerificationQr of [false, true]) {
+          const prepared = await prepareReceiptDocument(order, width, { ...candidate, showVerificationQr });
+          const parsed = new DOMParser().parseFromString(prepared.html, 'text/html');
+          if (!parsed.body.classList.contains(candidate.layout) || parsed.querySelectorAll('tbody tr').length !== order.items.length ||
+              Boolean(parsed.querySelector('.verification svg')) !== showVerificationQr ||
+              !parsed.querySelector('.logo')?.getAttribute('src')?.startsWith('data:image/') ||
+              !parsed.head.textContent.includes('@page') || !parsed.querySelector('meta[http-equiv="Content-Security-Policy"]') ||
+              !Number.isFinite(prepared.heightMm) || prepared.heightMm <= 0) {
+            throw Error('Embedded HTML receipt lost content, assets or page settings');
+          }
+          documents.push({ ...prepared, layout: candidate.layout, qr: showVerificationQr });
+        }
+      }
       const professionalHtml = buildPrintHtml(order, 'receipt', width, professionalHeader);
       const professionalDoc = new DOMParser().parseFromString(professionalHtml, 'text/html');
       const professionalPng = await renderReceiptPng(order, width, professionalHeader);
@@ -173,13 +188,20 @@ try {
         }
       } finally { professionalFrame.remove(); }
       const noQr = await renderReceiptPng(order, width, { ...header, showVerificationQr: false });
-      return { png, html, remote, missing, noQr, professionalPng, professionalHtml };
+      return { png, html, remote, missing, noQr, professionalPng, professionalHtml, documents };
     }, { order, width });
     await writeFile(join(out, 'receipt-' + width + '.png'), Buffer.from(result.png));
     await writeFile(join(out, 'remote-logo-' + width + '.png'), Buffer.from(result.remote));
     await writeFile(join(out, 'no-logo-' + width + '.png'), Buffer.from(result.missing));
     await writeFile(join(out, 'qr-disabled-' + width + '.png'), Buffer.from(result.noQr));
     await writeFile(join(out, 'professional-' + width + '.png'), Buffer.from(result.professionalPng));
+    for (const document of result.documents) {
+      const printPage = await browser.newPage();
+      await printPage.setContent(document.html);
+      const pdf = await printPage.pdf({ preferCSSPageSize: true, printBackground: true, displayHeaderFooter: false });
+      await writeFile(join(out, 'embedded-' + document.layout + '-' + width + '-' + (document.qr ? 'qr' : 'no-qr') + '.pdf'), pdf);
+      await printPage.close();
+    }
     const reference = await browser.newPage({ viewport: { width: 303, height: 1200 }, deviceScaleFactor: 2 });
     await reference.setContent(result.html);
     await reference.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images, image => image.decode())); });
