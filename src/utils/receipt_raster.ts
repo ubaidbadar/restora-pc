@@ -66,7 +66,7 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
     if (doc.body.scrollWidth > w + 1) throw new Error('Receipt content exceeds paper width');
     if (w <= 0 || h <= 0 || h > 10000 || w > 400) throw new Error('Invalid receipt dimensions');
     const sheet = doc.createElement('div');
-    sheet.className = 'receipt-sheet receipt';
+    sheet.className = 'receipt-sheet ' + doc.body.className;
     sheet.style.cssText = 'margin:0;background:white;width:' + bounds.width + 'px';
     const styles = doc.createElement('style');
     styles.textContent = Array.from(doc.querySelectorAll('style'), style => style.textContent).join('\n');
@@ -78,8 +78,10 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
     const scale = Math.min(4, Math.sqrt(12_000_000 / (w * h)), 20_000 / h);
     const canvas = document.createElement('canvas');
     canvas.width = Math.floor(w * scale);
-    canvas.height = Math.floor(h * scale);
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + canvas.width + '" height="' + canvas.height + '" viewBox="0 0 ' + w + ' ' + h + '"><foreignObject width="100%" height="100%">' + markup + '</foreignObject></svg>';
+    // Round only the final pixel dimensions. Rounding CSS width first can
+    // noticeably shorten a long receipt on a narrow roll.
+    canvas.height = Math.ceil(canvas.width * bounds.height / bounds.width);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + canvas.width + '" height="' + canvas.height + '" viewBox="0 0 ' + bounds.width + ' ' + bounds.height + '"><foreignObject width="100%" height="100%">' + markup + '</foreignObject></svg>';
     const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Cannot render receipt');

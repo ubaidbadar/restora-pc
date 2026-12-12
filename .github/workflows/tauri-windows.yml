@@ -159,6 +159,17 @@ jobs:
             }
             python scripts/verify-receipt-artwork.py $qa $env:RESTORA_TEST_PDF_OUTPUT
             if ($LASTEXITCODE -ne 0) { throw 'Windows PDF artwork does not match shared renderer' }
+            $env:RESTORA_TEST_RECEIPT_PNG = Join-Path $qa 'professional-48.png'
+            $env:RESTORA_TEST_PDF_OUTPUT = Join-Path $qa 'windows-professional-receipt.pdf'
+            cargo test --manifest-path src-tauri/Cargo.toml --locked windows_driver_prints_shared_artwork -- --ignored --nocapture
+            if ($LASTEXITCODE -ne 0) { throw 'Windows professional receipt printing failed' }
+            for ($i=0; $i -lt 30; $i++) {
+              if ((Test-Path $env:RESTORA_TEST_PDF_OUTPUT) -and @(Get-PrintJob -PrinterName $printer).Count -eq 0) { break }
+              Start-Sleep -Seconds 1
+            }
+            if (-not (Test-Path $env:RESTORA_TEST_PDF_OUTPUT)) { throw 'No professional receipt PDF was produced' }
+            python scripts/verify-receipt-artwork.py $qa $env:RESTORA_TEST_PDF_OUTPUT professional
+            if ($LASTEXITCODE -ne 0) { throw 'Windows professional PDF artwork does not match shared renderer' }
           } finally {
             Remove-Printer -Name $printer -ErrorAction SilentlyContinue
           }

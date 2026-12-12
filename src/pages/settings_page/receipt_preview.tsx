@@ -1,13 +1,18 @@
+import Button from '../../ui/button';
 import { useEffect, useRef, useState } from 'react';
 import { useWatch, type Control, type FieldValues } from 'react-hook-form';
 import type Order from '../../types/order';
+import { getBrowserPaperWidth, getReceiptLayout, setBrowserPaperWidth, setReceiptLayout, type BrowserPaperWidth, type ReceiptLayout } from '../../utils/browser_paper_width';
 import PAYMENT_LABELS from '../../constants/payment_labels';
 import PAYMENT_METHODS from '../../constants/payment_methods';
 import type PaymentMethod from '../../types/payment_method';
 import Select from '../../ui/select';
-import { buildPrintHtml } from '../../utils/print_order';
+import useReceiptShortcut from '../../hooks/useReceiptShortcut';
+import toast from '../../utils/toast';
+import { buildPrintHtml, printDocument, rollHeightMm } from '../../utils/print_order';
+import printOnThisPc from '../../utils/print_on_this_pc';
 
-/** An example bill to judge the layout with. It is never saved, sent or printed, and says so on its face. */
+/** An example bill to judge the layout with. It is always labelled SAMPLE. */
 const EXAMPLE: Order = {
   _id: 'example',
   dailyToken: 'SAMPLE',
@@ -36,8 +41,10 @@ const EXAMPLE: Order = {
 /** The customer receipt as the form stands, saved or not. */
 export default function ReceiptPreview({ control }: { control: Control<FieldValues> }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [paper, setPaper] = useState<'80' | '58'>('80');
+  const [paper, setPaper] = useState(getBrowserPaperWidth);
+  const [layout, setLayout] = useState(getReceiptLayout);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [printing, setPrinting] = useState(false);
   const [openedAt] = useState(() => new Date().toISOString());
   const [restaurant, logo, ntn, strn, footer, showVerificationQr, rates] = useWatch({
     control,
@@ -45,12 +52,43 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
   });
   const taxRate = Number(rates?.[paymentMethod]) || 0;
   const tax = Math.round((EXAMPLE.subtotal * taxRate) / 100);
-  const html = buildPrintHtml(
-    { ...EXAMPLE, paymentMethod, createdAt: openedAt, taxRate, tax, total: EXAMPLE.subtotal + tax },
-    'receipt',
-    paper === '80' ? 48 : 32,
-    { restaurant, logo, ntn, strn, footer, showVerificationQr },
-  );
+  const sampleOrder = { ...EXAMPLE, paymentMethod, createdAt: openedAt, taxRate, tax, total: EXAMPLE.subtotal + tax };
+  const header = { restaurant, logo, ntn, strn, footer, showVerificationQr, layout };
+  const html = buildPrintHtml(sampleOrder, 'receipt', paper === '80' ? 48 : 32, header);
+
+  const printSample = async () => {
+    if ((window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ !== true) {
+      printDocument(html, paper);
+      return;
+    }
+    setPrinting(true);
+    let failure = '';
+    try {
+      const sent = await printOnThisPc(
+        sampleOrder,
+        'receipt',
+        undefined,
+        message => { failure = message; },
+        { width: paper === '80' ? 48 : 32, header },
+      );
+      if (sent) {
+        toast.success('Sample receipt submitted to Windows. Check printer output.');
+      } else {
+        toast.warning(failure || 'Could not submit the sample receipt to Windows.', {
+          label: 'Open print dialog',
+          onClick: () => printDocument(html, paper),
+        });
+      }
+    } catch (error) {
+      toast.warning(error instanceof Error ? error.message : 'Could not print the sample receipt.', {
+        label: 'Open print dialog',
+        onClick: () => printDocument(html, paper),
+      });
+    } finally {
+      setPrinting(false);
+    }
+  };
+  useReceiptShortcut(printSample);
 
   useEffect(() => {
     const frame = frameRef.current!;
@@ -62,8 +100,12 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
       const body = frame.contentDocument?.body;
       if (!body) return;
       const fit = () => {
-        const height = Math.ceil(body.getBoundingClientRect().height);
-        if (frame.style.height !== `${height}px`) frame.style.height = `${height}px`;
+        const height = rollHeightMm(body.getBoundingClientRect().height) * 96 / 25.4;
+        const container = frame.parentElement!;
+        const scale = Math.min(1, container.clientWidth / frame.offsetWidth);
+        frame.style.height = `${height}px`;
+        frame.style.transform = `scale(${scale})`;
+        container.style.height = `${Math.ceil(height * scale)}px`;
       };
       fit();
       if (typeof ResizeObserver !== 'undefined') {
@@ -72,6 +114,7 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
           animationFrame = requestAnimationFrame(fit);
         });
         observer.observe(body);
+        observer.observe(frame.parentElement!);
       }
     };
 
@@ -85,23 +128,34 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
   }, []);
 
   return (
-    <div className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
-      <div className="grid grid-cols-2 gap-3 text-sm">
+    <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 text-sm">
         <Select className="min-w-0" label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
           options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))} />
-        <Select className="min-w-0" label="Paper width" value={paper} onChange={event => setPaper(event.target.value as '80' | '58')}
+        <Select className="min-w-0" label="Paper width" value={paper} onChange={event => {
+          const width = event.target.value as BrowserPaperWidth;
+          try { setBrowserPaperWidth(width); setPaper(width); } catch { toast.error('Could not save paper width.'); }
+        }}
           options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]} />
+        <Select className="min-w-0" label="Receipt style" value={layout} onChange={event => {
+          const style = event.target.value as ReceiptLayout;
+          try { setReceiptLayout(style); setLayout(style); } catch { toast.error('Could not save receipt style.'); }
+        }} options={[{ value: 'light', label: 'Light' }, { value: 'professional', label: 'Professional' }]} />
       </div>
-      <div className="flex justify-center items-start rounded-control border border-border bg-sunken p-2">
-        <iframe
-          ref={frameRef}
-          title="Receipt preview"
-          sandbox="allow-same-origin"
-          srcDoc={html.replace('</head>', '<style>html { background: white; overflow: hidden; } body { max-width: 100%; overflow-wrap: anywhere; padding-top: 16px; }</style></head>')}
-          className={`block min-h-125 max-w-full shrink-0 rounded-small shadow-card ${paper === '80' ? 'w-[80mm]' : 'w-[58mm]'}`}
-        />
+      <div className="rounded-control border border-border bg-sunken p-2">
+        <div className="flex justify-center overflow-hidden">
+          <iframe
+            ref={frameRef}
+            title="Receipt preview"
+            tabIndex={-1}
+            sandbox="allow-same-origin"
+            srcDoc={html}
+            className={`pointer-events-none block origin-top shrink-0 border-0 shadow-card ${paper === '80' ? 'w-[80mm]' : 'w-[58mm]'}`}
+          />
+        </div>
       </div>
-      <p className="text-center text-xs text-muted">Sample invoice updates as you edit.</p>
+      <Button type="button" variant="outline" disabled={printing} onClick={printSample}>{printing ? "Printing sample…" : "Print sample"}</Button>
+      <p className="text-center text-xs text-muted">Light saves paper. Professional adds space and clearer sections. Style and browser width save on this device. Ctrl+P prints this sample.</p>
     </div>
   );
 }

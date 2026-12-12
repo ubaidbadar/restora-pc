@@ -36,11 +36,17 @@ for width in (32, 48):
     assert logo.point(lambda p: 255 if p < 180 else 0).getbbox(), f"{width}: downloaded logo missing"
     compare(native, remote, f"{width}-column data/remote logo")
     compare(native, web, f"{width}-column native/browser")
+    professional = Image.open(root / f"professional-{width}.png").convert("L")
+    professional_web = Image.open(root / f"web-professional-{width}.png")
+    assert professional.width >= (700 if width == 32 else 1050), f"{width}: professional artwork is not high resolution"
+    compare(professional, professional_web, f"{width}-column professional native/browser")
 if len(sys.argv) > 2:
     import fitz
     pdf = fitz.open(sys.argv[2])
     assert len(pdf) == 1, "Windows split a single receipt"
     pix = pdf[0].get_pixmap(matrix=fitz.Matrix(3, 3), alpha=False)
     printed = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-    printed.save(root / "windows-pdf.png")
-    compare(Image.open(root / "receipt-48.png"), printed, "Actual Windows PDF/browser artwork")
+    layout = sys.argv[3] if len(sys.argv) > 3 else "light"
+    printed.save(root / ("windows-professional-pdf.png" if layout == "professional" else "windows-pdf.png"))
+    expected = root / ("professional-48.png" if layout == "professional" else "receipt-48.png")
+    compare(Image.open(expected), printed, "Actual Windows PDF/" + layout + " browser artwork")

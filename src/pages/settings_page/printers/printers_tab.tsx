@@ -74,6 +74,8 @@ function NativePrinters({ scope }: { scope: string }) {
           const saved = assignments.find(p => p.systemName === printer.name);
           const names = categories.filter(c => saved?.categoryIds.includes(c._id)).map(c => c.name);
           const summary = [
+            saved && (saved.width === 32 ? '58 mm' : '80 mm'),
+            saved && saved.label !== printer.name && printer.name,
             saved?.prints.includes('receipt') && 'Customer receipts',
             saved?.prints.includes('kitchen') && (saved.categoryIds.length ? names.join(', ') || 'Selected kitchen categories' : 'All kitchen categories'),
             printer.isDefault && unassigned('receipt') && 'Customer receipts (as default)',
@@ -83,13 +85,13 @@ function NativePrinters({ scope }: { scope: string }) {
             <li key={printer.name} className="flex min-h-16 items-center justify-between gap-3 px-5 py-3 sm:px-6">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <bdi className="font-medium text-ink break-all">{printer.name}</bdi>
+                  <bdi className="font-medium text-ink break-all">{saved?.label || printer.name}</bdi>
                   {printer.isDefault && <Badge variant="neutral">Windows default</Badge>}
                 </div>
                 <p className="text-sm text-muted">{summary || 'Prints nothing'}</p>
               </div>
               {mayConfigure && <FormDrawer title={printer.name} schema={printerSchema}
-                defaultValues={{ prints: saved?.prints ?? [], categoryIds: saved?.categoryIds ?? [] }}
+                defaultValues={{ label: saved?.label ?? printer.name.slice(0, 30), width: saved?.width ?? 48, prints: saved?.prints ?? [], categoryIds: saved?.categoryIds ?? [] }}
                 onSave={async values => {
                   await savePrinterAssignment(scope, printer.name, printerSchema.parse(values));
                   if (desktopPrintScope() === scope) setAssignments(await loadPrinterAssignments(scope));

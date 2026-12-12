@@ -14,5 +14,5 @@ export default function invoiceVerification(order: Pick<Order, 'verificationCode
       if (modules.get(y, x)) path += 'M' + (x + 4) + ' ' + (y + 4) + 'h1v1h-1z';
     }
   }
-  return '<div class="verification center"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Invoice verification QR code" viewBox="0 0 ' + (modules.size + 8) + ' ' + (modules.size + 8) + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="' + path + '" fill="black"/></svg><p>Scan to verify this invoice</p><p class="small">restora.live/v/' + code + '</p></div>';
+  return '<div class="verification"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Invoice verification QR code" viewBox="0 0 ' + (modules.size + 8) + ' ' + (modules.size + 8) + '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="' + path + '" fill="black"/></svg><div class="verification-copy"><p>Scan to verify this invoice</p><p class="small">restora.live/v/' + code + '</p></div></div>';
 }

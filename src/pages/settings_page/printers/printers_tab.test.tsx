@@ -16,7 +16,7 @@ vi.mock('../../../utils/desktop_print_connection', () => ({
 }));
 vi.mock('../../../utils/toast', () => ({ default: { success: vi.fn() } }));
 vi.mock('../../../components/form_drawer', () => ({ default: ({ title, onSave }: { title: string; onSave: (values: unknown) => Promise<void> }) =>
-  <button onClick={() => void onSave({ prints: ['receipt'], categoryIds: [] })}>Configure {title}</button>,
+  <button onClick={() => void onSave({ label: 'Counter', width: '32', prints: ['receipt'], categoryIds: [] })}>Configure {title}</button>,
 }));
 const custom = { name: 'Custom virtual printer', isDefault: true };
 const thermal = { name: 'Kitchen thermal', isDefault: false };
@@ -35,7 +35,7 @@ describe('native Windows printer settings', () => {
     cleanup();
     delete (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__;
   });
-  it('lists each installed printer once with only assignment controls', async () => {
+  it('lists each installed printer once and saves its display name and roll size', async () => {
     render(<PrintersTab />);
     await settle();
     expect(screen.getAllByText(custom.name)).toHaveLength(1);
@@ -46,7 +46,7 @@ describe('native Windows printer settings', () => {
     expect(screen.queryByText(/paper width|RAW ESC|connect desktop|remove printer/i)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Configure ' + custom.name }));
     await settle();
-    expect(savePrinterAssignment).toHaveBeenCalledWith('test-scope', custom.name, { prints: ['receipt'], categoryIds: [] });
+    expect(savePrinterAssignment).toHaveBeenCalledWith('test-scope', custom.name, { label: 'Counter', width: 32, prints: ['receipt'], categoryIds: [] });
   });
   it('refreshes Windows inventory, removes only missing rows and recovers after discovery errors', async () => {
     render(<PrintersTab />);

@@ -27,6 +27,17 @@ describe('native printing', () => {
       printer: 'Custom virtual printer', width: 32, copies: 1, receiptPng: [137, 80, 78, 71],
     }) });
   });
+  it('uses the preview layout and paper width for a desktop sample receipt', async () => {
+    Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 48 : { printed: true });
+    const header = { restaurant: 'Unsaved name', layout: 'professional' as const, showVerificationQr: true };
+    expect(await printOnThisPc(order, 'receipt', undefined, undefined, { width: 48, header })).toBe(true);
+    expect(renderReceiptPng).toHaveBeenCalledWith(order, 48, expect.objectContaining({
+      restaurant: 'Unsaved name',
+      layout: 'professional',
+      showVerificationQr: true,
+    }), undefined);
+  });
   it('identifies completed destinations when only part of a print request succeeds', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
     const printer = { systemName: 'Custom virtual printer', label: 'Counter', prints: ['receipt' as const], categoryIds: [], present: true, width: 48 as const, copies: 1 };
