@@ -9,7 +9,7 @@ import type PaymentMethod from '../../types/payment_method';
 import Select from '../../ui/select';
 import useReceiptShortcut from '../../hooks/useReceiptShortcut';
 import toast from '../../utils/toast';
-import { buildPrintHtml, printDocument } from '../../utils/print_order';
+import { buildPrintHtml, printDocument, rollHeightMm } from '../../utils/print_order';
 
 /** An example bill to judge the layout with. It is always labelled SAMPLE. */
 const EXAMPLE: Order = {
@@ -70,7 +70,7 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
       const body = frame.contentDocument?.body;
       if (!body) return;
       const fit = () => {
-        const height = Math.ceil(body.getBoundingClientRect().height);
+        const height = rollHeightMm(body.getBoundingClientRect().height) * 96 / 25.4;
         const container = frame.parentElement!;
         const scale = Math.min(1, container.clientWidth / frame.offsetWidth);
         frame.style.height = `${height}px`;

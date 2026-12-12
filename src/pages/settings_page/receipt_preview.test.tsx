@@ -4,6 +4,7 @@ import { useForm, type FieldValues } from 'react-hook-form';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useAuthStore from '../../store/auth_store';
 import sampleMe from '../../test/sample_me';
+import { rollHeightMm } from '../../utils/print_order';
 import ReceiptPreview from './receipt_preview';
 
 vi.mock('../../utils/offline_db', () => ({ default: { get: vi.fn(async () => undefined), set: vi.fn(async () => undefined), clear: vi.fn(async () => undefined) } }));
@@ -27,6 +28,9 @@ describe('receipt preview', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Receipt style' }), { target: { value: 'professional' } });
     const preview = screen.getByTitle('Receipt preview').getAttribute('srcdoc');
     expect(preview).toContain('3px double black');
+    expect(preview).toContain('text-size-adjust: 100%');
+    expect(rollHeightMm(96)).toBe(27.4);
+    expect(rollHeightMm(96.1)).toBe(27.5);
     const shortcut = () => fireEvent.keyDown(window, { key: 'p', ctrlKey: true });
     expect(shortcut()).toBe(false);
     const frame = document.querySelector('iframe[aria-hidden="true"]');

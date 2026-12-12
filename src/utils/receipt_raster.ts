@@ -78,8 +78,10 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
     const scale = Math.min(4, Math.sqrt(12_000_000 / (w * h)), 20_000 / h);
     const canvas = document.createElement('canvas');
     canvas.width = Math.floor(w * scale);
-    canvas.height = Math.floor(h * scale);
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + canvas.width + '" height="' + canvas.height + '" viewBox="0 0 ' + w + ' ' + h + '"><foreignObject width="100%" height="100%">' + markup + '</foreignObject></svg>';
+    // Round only the final pixel dimensions. Rounding CSS width first can
+    // noticeably shorten a long receipt on a narrow roll.
+    canvas.height = Math.ceil(canvas.width * bounds.height / bounds.width);
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + canvas.width + '" height="' + canvas.height + '" viewBox="0 0 ' + bounds.width + ' ' + bounds.height + '"><foreignObject width="100%" height="100%">' + markup + '</foreignObject></svg>';
     const image = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Cannot render receipt');

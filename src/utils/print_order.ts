@@ -21,6 +21,7 @@ const line = (label: string, value: string, className = '') => `<div class="line
 
 const STYLES = `
   * { box-sizing: border-box; }
+  html, .receipt-sheet { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   body, .receipt-sheet { overflow-wrap: anywhere; background: white; }
   .receipt td + td, .receipt th + th { padding-inline-start: calc(5 * var(--u)); }
   .receipt .line > span:last-child { max-width: 64%; }
@@ -221,6 +222,11 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
   printDocument(buildPrintHtml(order, kind, paper === '58' ? 32 : 48), paper);
 }
 
+/** Match the Windows roll feed in driver_print.rs, rounded up to tenths of a millimetre. */
+export function rollHeightMm(cssHeight: number) {
+  return Math.ceil((cssHeight * 25.4 / 96 + 2) * 10) / 10;
+}
+
 export function printDocument(html: string, paper: '58' | '80') {
   // A hidden frame rather than a new window: no pop-up blocker, and it works in the installed app.
   const frame = document.createElement('iframe');
@@ -231,7 +237,7 @@ export function printDocument(html: string, paper: '58' | '80') {
     const doc = frame.contentDocument;
     if (!doc || !frame.contentWindow) { frame.remove(); return; }
     void doc.fonts.ready.then(() => {
-      const heightMm = Math.ceil((doc.body.getBoundingClientRect().height * 25.4) / 96) + 1;
+      const heightMm = rollHeightMm(doc.body.getBoundingClientRect().height);
       const page = doc.createElement('style');
       page.textContent = `@page { size: ${paper}mm ${heightMm}mm; margin: 0; }`;
       doc.head.appendChild(page);
