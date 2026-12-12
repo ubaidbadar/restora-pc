@@ -11,13 +11,11 @@ import { renderReceiptPng } from './receipt_raster';
 import type { ReceiptHeader } from './print_order';
 
 /**
- * Prints an order's slip on this PC's printers through the print agent, which works without internet: the printers come
- * from the agent, the dishes' categories from the saved menu. True when a printer took it.
+ * Prints directly through this app's native Windows spooler bridge, without a localhost service.
+ * Printer assignments and kitchen categories are read from this desktop app's saved settings.
  *
- * The agent prints a slip once per key, kind and printer. With no `key` a person asked for it: the key is the order's
- * id, and a slip printed before is printed again with a key of its own. With a `key` it is an automatic slip, such as
- * an offline order's kitchen slip keyed by its clientId: the synced order's slip from the server has the same key, so
- * the kitchen gets it once. Printed before counts as printed.
+ * The native bridge deduplicates a slip by key, kind and printer. Without a `key`, a manual reprint gets a fresh key.
+ * With a `key`, automatic offline and synced slips share the same key so the kitchen receives them once.
  */
 export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'receipt', key?: string, reportError?: (message: string) => void, options?: { width?: 32 | 48; header?: ReceiptHeader }): Promise<boolean> {
   if ((window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true) {
@@ -105,5 +103,5 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     return submitted.length > 0;
   }
 
-  return false; // A browser never contacts a legacy agent.
+  return false; // Browser printing is handled by print_order.ts.
 }
