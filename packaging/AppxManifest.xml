@@ -7,7 +7,7 @@
   <Identity
     Name="BadarDigital.RestoraPOS"
     Publisher="CN=72D821D7-890E-4CCA-94D2-675D84F355AA"
-    Version="0.2.4.0"
+    Version="0.2.5.0"
     ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>Restora POS</DisplayName>
