@@ -116,7 +116,12 @@ try {
       || paid.verificationCode !== created.verificationCode) throw Error('Server payment/order mismatch: ' + label);
     await more.click();
     await page.getByRole('menuitem', { name: 'Print receipt' }).click();
-    await expect(page.getByText('Receipt submitted to Windows. Check printer output.')).toBeVisible({ timeout: 30000 });
+    const sent = page.getByText('Receipt submitted to Windows. Check printer output.');
+    const failed = page.getByText(/^(Printing failed:|Could not submit the print job)/);
+    // Surface the actual error before the toast disappears. Native confirmation can take 90s.
+    await expect(sent.or(failed).first()).toBeVisible({ timeout: 100000 });
+    if (await failed.count()) throw Error(await failed.first().innerText());
+    await expect(sent).toBeVisible();
     const response = await fetch(api + '/v/' + paid.verificationCode);
     const html = await response.text();
     if (!response.ok || !names.every(name => html.includes(name)) || !html.includes('Paid')) {
