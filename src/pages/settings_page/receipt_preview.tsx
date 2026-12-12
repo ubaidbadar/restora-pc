@@ -11,6 +11,7 @@ import useReceiptShortcut from '../../hooks/useReceiptShortcut';
 import toast from '../../utils/toast';
 import { buildPrintHtml, printDocument, rollHeightMm } from '../../utils/print_order';
 import printOnThisPc from '../../utils/print_on_this_pc';
+import SectionCard from '../../components/section_card';
 
 /** An example bill to judge the layout with. It is always labelled SAMPLE. */
 const EXAMPLE: Order = {
@@ -38,9 +39,60 @@ const EXAMPLE: Order = {
   verificationCode: 'EXAMPLE_NOT_A_REAL_QR_',
 };
 
+const IFRAME = ({ html }: { html: string }) => {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  useEffect(() => {
+    const frame = frameRef.current!;
+    let observer: ResizeObserver | undefined;
+    let animationFrame = 0;
+    const measure = () => {
+      observer?.disconnect();
+      cancelAnimationFrame(animationFrame);
+      const body = frame.contentDocument?.body;
+      if (!body) return;
+      const fit = () => {
+        const height = rollHeightMm(body.getBoundingClientRect().height) * 96 / 25.4;
+        const container = frame.parentElement!;
+        const scale = Math.min(1, container.clientWidth / frame.offsetWidth);
+        frame.style.height = `${height}px`;
+        frame.style.transform = `scale(${scale})`;
+        container.style.height = `${Math.ceil(height * scale)}px`;
+      };
+      fit();
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => {
+          cancelAnimationFrame(animationFrame);
+          animationFrame = requestAnimationFrame(fit);
+        });
+        observer.observe(body);
+        observer.observe(frame.parentElement!);
+      }
+    };
+
+    frame.addEventListener('load', measure);
+    measure();
+    return () => {
+      frame.removeEventListener('load', measure);
+      observer?.disconnect();
+      cancelAnimationFrame(animationFrame);
+    };
+  }, []);
+  return (
+    <div className="flex-1 rounded-controlpb-2 pt-4 mx-auto">
+      <iframe
+        ref={frameRef}
+        title="Receipt preview"
+        tabIndex={-1}
+        sandbox="allow-same-origin"
+        srcDoc={html}
+      />
+    </div>
+  );
+};
+
 /** The customer receipt as the form stands, saved or not. */
 export default function ReceiptPreview({ control }: { control: Control<FieldValues> }) {
-  const frameRef = useRef<HTMLIFrameElement>(null);
+
   const [paper, setPaper] = useState(getBrowserPaperWidth);
   const [layout, setLayout] = useState(getReceiptLayout);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -90,48 +142,17 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
   };
   useReceiptShortcut(printSample);
 
-  useEffect(() => {
-    const frame = frameRef.current!;
-    let observer: ResizeObserver | undefined;
-    let animationFrame = 0;
-    const measure = () => {
-      observer?.disconnect();
-      cancelAnimationFrame(animationFrame);
-      const body = frame.contentDocument?.body;
-      if (!body) return;
-      const fit = () => {
-        const height = rollHeightMm(body.getBoundingClientRect().height) * 96 / 25.4;
-        const container = frame.parentElement!;
-        const scale = Math.min(1, container.clientWidth / frame.offsetWidth);
-        frame.style.height = `${height}px`;
-        frame.style.transform = `scale(${scale})`;
-        container.style.height = `${Math.ceil(height * scale)}px`;
-      };
-      fit();
-      if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(() => {
-          cancelAnimationFrame(animationFrame);
-          animationFrame = requestAnimationFrame(fit);
-        });
-        observer.observe(body);
-        observer.observe(frame.parentElement!);
-      }
-    };
-
-    frame.addEventListener('load', measure);
-    measure();
-    return () => {
-      frame.removeEventListener('load', measure);
-      observer?.disconnect();
-      cancelAnimationFrame(animationFrame);
-    };
-  }, []);
-
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-5">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 text-sm">
-        <Select className="min-w-0" label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
-          options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))} />
+    <SectionCard
+      title="Invoice preview"
+      flush
+      className="flex-col flex [&>div]:flex-1 [&>div]:flex [&>div]:flex-col"
+    >
+      <div className="text-sm grid grid-cols-2 gap-4 p-4 pb-6 border-b border-border">
+        <div className="col-span-2">
+          <Select className="min-w-0" label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
+            options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))} />
+        </div>
         <Select className="min-w-0" label="Paper width" value={paper} onChange={event => {
           const width = event.target.value as BrowserPaperWidth;
           try { setBrowserPaperWidth(width); setPaper(width); } catch { toast.error('Could not save paper width.'); }
@@ -142,20 +163,16 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
           try { setReceiptLayout(style); setLayout(style); } catch { toast.error('Could not save receipt style.'); }
         }} options={[{ value: 'light', label: 'Light' }, { value: 'professional', label: 'Professional' }]} />
       </div>
-      <div className="rounded-control border border-border bg-sunken p-2">
-        <div className="flex justify-center overflow-hidden">
-          <iframe
-            ref={frameRef}
-            title="Receipt preview"
-            tabIndex={-1}
-            sandbox="allow-same-origin"
-            srcDoc={html}
-            className={`pointer-events-none block origin-top shrink-0 border-0 shadow-card ${paper === '80' ? 'w-[80mm]' : 'w-[58mm]'}`}
-          />
-        </div>
-      </div>
-      <Button type="button" variant="outline" disabled={printing} onClick={printSample}>{printing ? "Printing sample…" : "Print sample"}</Button>
-      <p className="text-center text-xs text-muted">Light saves paper. Professional adds space and clearer sections. Style and browser width save on this device. Ctrl+P prints this sample.</p>
-    </div>
+      <IFRAME html={html} />
+      <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 flex flex-wrap items-center justify-end gap-3 rounded-b-card border-t border-border bg-surface px-5 mt-5 py-3 sm:px-6 lg:bottom-0">
+        <Button
+          type="button"
+          disabled={printing}
+          onClick={printSample}
+        >
+          {printing ? 'Printing sample…' : 'Print sample'}
+        </Button>
+      </footer>
+    </SectionCard>
   );
 }

@@ -43,12 +43,15 @@ env:
   STORE_APP_ID: 9N7V9CQFPB4H
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tauri-windows.yml
+
   deploy:
+    needs: verify
     if: ${{ !contains(github.event.head_commit.message, '[skip ci]') }}
     runs-on: windows-latest
-    env:
-      VITE_APP_URL: https://app.restora.live
-      VITE_API_URL: https://restora.live
     steps:
       - uses: actions/checkout@v4
         with:
@@ -103,16 +106,11 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          cache: yarn
-
-      - uses: dtolnay/rust-toolchain@stable
+          package-manager-cache: false
+      - uses: actions/download-artifact@v5
         with:
-          targets: x86_64-pc-windows-msvc
-      - name: Cache Rust dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install dependencies
-        run: yarn install --frozen-lockfile
+          name: restora-windows-runtime
+          path: src-tauri/target/release
 
       - name: Verify Store identity and assets
         shell: pwsh
@@ -125,9 +123,6 @@ jobs:
           foreach ($asset in @('StoreLogo.png', 'Square44x44Logo.png', 'Square150x150Logo.png', 'Wide310x150Logo.png', 'SplashScreen.png')) {
             if (-not (Test-Path "packaging/Assets/$asset")) { throw "Missing asset: packaging/Assets/$asset" }
           }
-
-      - name: Build the Tauri app
-        run: yarn desktop:build
 
       - name: Stage the package
         shell: pwsh
@@ -156,6 +151,7 @@ jobs:
       - name: Upload the MSIX artifact
         uses: actions/upload-artifact@v4
         with:
+          compression-level: 0
           name: RestoraPOS-${{ steps.bump.outputs.version }}-msix
           path: ${{ steps.bump.outputs.package }}
           if-no-files-found: error

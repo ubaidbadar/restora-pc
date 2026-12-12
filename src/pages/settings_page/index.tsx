@@ -39,7 +39,7 @@ export default function SettingsPage() {
     <>
       {!lg && <BackButton to="/settings" label="Settings" className="mb-2" />}
       <PageHeader title={lg ? 'Settings' : section.label} />
-      <div className="flex gap-8">
+      <div className="flex gap-6">
         {lg && <SettingsNav sections={sections} />}
         <div className="min-w-0 flex-1">{section.content}</div>
       </div>

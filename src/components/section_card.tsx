@@ -13,12 +13,13 @@ interface SectionCardProps {
   /** Lets the card grow to the page width instead of the usual max-w-3xl, for content that needs the room (e.g. a wide table). */
   wide?: boolean;
   children: ReactNode;
+  className?: string;
 }
 
 /** The one layout every Settings tab uses: header, content, footer bar. Rows inside a flush card use `px-5 sm:px-6`. */
-export default function SectionCard({ title, description, action, footer, flush = false, wide = false, children }: SectionCardProps) {
+export default function SectionCard({ title, description, action, footer, flush = false, wide = false, children, className = '' }: SectionCardProps) {
   return (
-    <section className={`rounded-card bg-surface shadow-card ${wide ? 'max-w-full' : 'max-w-3xl'}`}>
+    <section className={`rounded-card bg-surface shadow-card ${wide ? 'max-w-full' : 'max-w-3xl'} ${className}`}>
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 border-b border-border px-5 py-4 sm:px-6">
         <div className="min-w-0 flex-1 basis-60">
           <h2 className="text-heading text-ink">{title}</h2>

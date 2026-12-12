@@ -1,36 +1,56 @@
 from pathlib import Path
-import sys, json, fitz, cv2, numpy as np
+import json
+import sys
+
+import fitz
+import zxingcpp
+from PIL import Image
 
 root = Path(sys.argv[1])
 queue = json.loads((root / 'queue-media.json').read_text(encoding='utf-8-sig'))
-receipts = {}
-for label, filename in [('short', 'short-receipt.pdf'), ('long', 'installed-app-receipt.pdf')]:
+
+
+def measure(label, filename):
     evidence = json.loads((root / f'{label}-order.json').read_text())
     assert evidence['paymentMethod'] == 'bank' and evidence['paymentStatus'] == 'paid'
     with fitz.open(root / filename) as doc:
-        assert len(doc) == 1, f'{label}: receipt split across pages'
+        assert len(doc) == 1, f'{filename}: receipt split across pages'
         page = doc[0]
-        pix = page.get_pixmap(matrix=fitz.Matrix(4, 4), alpha=False)
-        img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
-        gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
-        coords = cv2.findNonZero((gray < 210).astype(np.uint8))
-        assert coords is not None, f'{label}: blank driver output'
-        x, y, w, h = cv2.boundingRect(coords)
-        crop = img[max(0, y-24):y+h+24, max(0, x-24):x+w+24]
-        cv2.imwrite(str(root / f'{label}-receipt.png'), cv2.cvtColor(crop, cv2.COLOR_RGB2BGR))
-        width_mm, height_mm = (page.rect.width * 25.4 / 72, page.rect.height * 25.4 / 72)
-        gap_mm = height_mm * (pix.height - y - h) / pix.height
+        pix = page.get_pixmap(matrix=fitz.Matrix(4, 4), colorspace=fitz.csGRAY)
+        image = Image.frombytes('L', (pix.width, pix.height), pix.samples)
+        bounds = image.point(lambda v: 255 if v < 210 else 0).getbbox()
+        assert bounds, f'{filename}: blank output'
+        left, top, right, bottom = bounds
+        image.crop((left-24, top-24, right+24, bottom+24)).save(root / f'{Path(filename).stem}.png')
+        width = page.rect.width * 25.4 / 72
+        height = page.rect.height * 25.4 / 72
         expected = 'https://restora.live/v/' + evidence['verificationCode']
-        decoded, _, _ = cv2.QRCodeDetector().detectAndDecode(crop)
-        receipts[label] = dict(widthMm=round(width_mm, 2), heightMm=round(height_mm, 2),
-                               footerGapMm=round(gap_mm, 2), lines=evidence['lineCount'],
-                               qrMatchesOrder=decoded == expected)
+        codes = zxingcpp.read_barcodes(image, formats=zxingcpp.BarcodeFormat.QRCode)
+        assert [code.text for code in codes] == [expected], f'{filename}: QR does not match saved order'
+        return dict(widthMm=round(width, 2), heightMm=round(height, 2),
+                    inkHeightMm=round(height * (bottom-top) / pix.height, 2),
+                    footerGapMm=round(height * (pix.height-bottom) / pix.height, 2),
+                    lines=evidence['lineCount'], qrMatchesOrder=True)
+
+
+def verify_roll(pages):
+    for label, page in pages.items():
+        assert abs(page['widthMm'] - 80) <= 2 and page['footerGapMm'] <= 10, f'{label}: roll sizing failed'
+    assert pages['long']['heightMm'] > pages['short']['heightMm'] + 5, 'Roll did not grow with added lines'
+
+
+receipts = {'short': measure('short', 'short-receipt.pdf'), 'long': measure('long', 'installed-app-receipt.pdf')}
+assert receipts['long']['inkHeightMm'] > receipts['short']['inkHeightMm'] + 5, 'Printed content did not grow'
 result = dict(queue=queue, receipts=receipts)
+if queue['narrowFormAccepted'] or any(abs(page['widthMm'] - 80) <= 2 for page in receipts.values()):
+    verify_roll(receipts)
+else:
+    # The stock Windows PDF driver can force Letter. Check that reported
+    # media, then verify the actual @page rules in a custom-size PDF engine.
+    print('::warning::Windows PDF driver rejected 80 mm. Physical thermal paper size remains unverified.')
+    for page in receipts.values():
+        assert abs(page['widthMm'] - queue['gdiAfterMm'][0]) <= 2, 'Unexpected Windows media width'
+    result['roll'] = {label: measure(label, f'{label}-roll.pdf') for label in receipts}
+    verify_roll(result['roll'])
 (root / 'uncropped-receipt-measurements.json').write_text(json.dumps(result, indent=2) + '\n')
 print(json.dumps(result))
-assert all(r['qrMatchesOrder'] for r in receipts.values()), 'Printed QR does not match a saved order'
-assert queue['narrowFormAccepted'], 'Virtual driver did not expose 80 mm in GDI; cannot verify dynamic paper'
-for label, receipt in receipts.items():
-    assert abs(receipt['widthMm'] - 80) <= 2 and receipt['footerGapMm'] <= 10, f'{label}: output paper sizing failed'
-assert receipts['long']['heightMm'] > receipts['short']['heightMm'] + 5, 'Paper height did not grow with added lines'
-print('PASS: actual short and long Bank receipts printed on 80 mm media with dynamic height')
