@@ -12,6 +12,10 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'packaging/**'
+      - 'shared/**'
+      - '.github/actions/package-msix/**'
+      - '.github/workflows/msix.yml'
       - 'src-tauri/**'
       - 'src/**'
       - 'public/**'
@@ -32,7 +36,28 @@ permissions:
   contents: read
 
 jobs:
-  windows:
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_APP_URL: https://app.restora.live
+      VITE_API_URL: https://restora.live
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: yarn
+      - name: Install the existing web dependencies
+        run: yarn install --frozen-lockfile --non-interactive
+      - run: yarn typecheck
+      - run: yarn lint
+      - run: yarn test
+      - run: yarn desktop:test
+
+  native-tests:
     runs-on: windows-latest
     timeout-minutes: 100
     env:
@@ -54,16 +79,6 @@ jobs:
           workspaces: src-tauri -> target
       - name: Install the existing web dependencies
         run: yarn install --frozen-lockfile --non-interactive
-      - name: Validate React and TypeScript
-        run: |
-          yarn typecheck
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          yarn lint
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          yarn test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          yarn desktop:test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build this repository's React assets for native resource tests
         run: yarn build
       - name: Verify real browser receipt artwork at 58 and 80 mm
@@ -71,7 +86,7 @@ jobs:
         run: |
           npm install --prefix .github/order-page-e2e --no-save --no-package-lock @playwright/test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & .github/order-page-e2e/node_modules/.bin/playwright.cmd install chromium
+          & .github/order-page-e2e/node_modules/.bin/playwright.cmd install --only-shell chromium
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:RESTORA_RECEIPT_QA_DIR = Join-Path $env:RUNNER_TEMP 'receipt-qa'
           node scripts/receipt-artwork-qa.mjs
@@ -171,6 +186,30 @@ jobs:
           if-no-files-found: ignore
       - name: Rust lints
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 100
+    env:
+      VITE_APP_URL: https://app.restora.live
+      VITE_API_URL: https://restora.live
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: yarn
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: windows-release
+      - name: Install the existing web dependencies
+        run: yarn install --frozen-lockfile --non-interactive
       - name: Compile and bundle this repository's React UI
         run: yarn desktop:build
       - name: Confirm native installer
@@ -192,6 +231,11 @@ jobs:
           name: restora-web-tauri2-win-x64-unsigned
           path: src-tauri/target/release/bundle/nsis/*setup.exe
           if-no-files-found: error
+      - name: Package the existing release as MSIX
+        if: github.event_name == 'pull_request'
+        uses: ./.github/actions/package-msix
+      - name: Install WebView test dependencies
+        run: npm install --prefix .github/order-page-e2e --no-save --no-package-lock --no-audit --no-fund @playwright/test
       - name: Verify installed POS needs no localhost printing port
         shell: pwsh
         run: |
@@ -374,7 +418,7 @@ jobs:
               Start-Sleep -Seconds 1
             }
             if (-not (Test-Path $pdf)) { throw 'Windows did not deliver an actual PDF' }
-            python -m pip install opencv-python-headless
+            python -m pip install opencv-python-headless pymupdf
             if ($LASTEXITCODE -ne 0) { throw 'QR verification dependency failed' }
             python scripts/verify-installed-receipt.py $qa
             if ($LASTEXITCODE -ne 0) { throw 'Printed receipt verification failed' }
@@ -409,3 +453,12 @@ jobs:
           name: restora-startup-diagnostic
           path: ${{ runner.temp }}/restora-startup-failure.png
           if-no-files-found: ignore
+
+  # Preserve the existing required check and fail it if any parallel job failed.
+  windows:
+    if: always()
+    needs: [frontend, native-tests, installer]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all Windows checks
+        run: test "${{ needs.frontend.result }} ${{ needs.native-tests.result }} ${{ needs.installer.result }}" = "success success success"
