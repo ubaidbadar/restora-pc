@@ -427,7 +427,7 @@ jobs:
               Start-Sleep -Seconds 1
             }
             if (-not (Test-Path $pdf)) { throw 'Windows did not deliver an actual PDF' }
-            python -m pip install pymupdf opencv-python-headless
+            python -m pip install pymupdf pillow zxing-cpp==3.2.2
             if ($LASTEXITCODE -ne 0) { throw 'QR verification dependency failed' }
             python scripts/verify-installed-receipt.py $qa
             if ($LASTEXITCODE -ne 0) { throw 'Printed receipt verification failed' }

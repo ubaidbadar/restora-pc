@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { access, rename, writeFile } from 'node:fs/promises';
+import { access, rename, writeFile, readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 const require = createRequire(import.meta.url);
@@ -115,6 +115,27 @@ try {
     if (!paid || paid.paymentStatus !== 'paid' || paid.paymentMethod !== 'bank' || paid.total !== total
       || paid.verificationCode !== created.verificationCode) throw Error('Server payment/order mismatch: ' + label);
     await more.click();
+    // Observe the installed app's measured receipt before its temporary
+    // iframe is removed. Never replace the native IPC or printer call.
+    await page.evaluate(() => {
+      window.measuredReceipt = null;
+      const frames = new MutationObserver(records => {
+        for (const record of records) for (const frame of record.addedNodes) {
+          if (!(frame instanceof HTMLIFrameElement) || !frame.srcdoc.includes('class="receipt ')) continue;
+          frames.disconnect();
+          frame.addEventListener('load', () => {
+            const doc = frame.contentDocument;
+            const observer = new MutationObserver(() => {
+              if (!doc.head.textContent.includes('@page { size:')) return;
+              window.measuredReceipt = '<!doctype html>' + doc.documentElement.outerHTML;
+              observer.disconnect();
+            });
+            observer.observe(doc.head, { childList: true });
+          }, { once: true });
+        }
+      });
+      frames.observe(document.body, { childList: true });
+    });
     await page.getByRole('menuitem', { name: 'Print receipt' }).click();
     const sent = page.getByText('Receipt submitted to Windows. Check printer output.');
     const failed = page.getByText(/^(Printing failed:|Could not submit the print job)/);
@@ -122,6 +143,9 @@ try {
     await expect(sent.or(failed).first()).toBeVisible({ timeout: 100000 });
     if (await failed.count()) throw Error(await failed.first().innerText());
     await expect(sent).toBeVisible();
+    const receipt = await page.evaluate(() => window.measuredReceipt);
+    if (!receipt?.includes(paid.verificationCode)) throw Error('Missing measured receipt for ' + label);
+    await writeFile(join(out, label + '-roll.html'), receipt);
     const response = await fetch(api + '/v/' + paid.verificationCode);
     const html = await response.text();
     if (!response.ok || !names.every(name => html.includes(name)) || !html.includes('Paid')) {
@@ -146,6 +170,20 @@ try {
   await printOrder('short', ['Chicken Karahi'], 1160);
   await printOrder('long', ['Chicken Karahi', ...Array.from({ length: 8 }, (_, i) =>
     'Receipt QA side ' + String(i + 1).padStart(2, '0'))], 2088);
+  const media = JSON.parse((await readFile(join(out, 'queue-media.json'), 'utf8')).replace(/^\uFEFF/, ''));
+  if (!media.narrowFormAccepted) {
+    const engine = await chromium.launch({ channel: 'msedge', headless: true });
+    try {
+      const roll = await engine.newPage({ javaScriptEnabled: false });
+      await roll.route('**/*', route => route.abort());
+      for (const label of ['short', 'long']) {
+        await roll.setContent(await readFile(join(out, label + '-roll.html'), 'utf8'));
+        await roll.pdf({ path: join(out, label + '-roll.pdf'), preferCSSPageSize: true, printBackground: true });
+      }
+    } finally {
+      await engine.close();
+    }
+  }
 } catch (error) {
   const page = browser.contexts()[0]?.pages()[0];
   if (page) {
