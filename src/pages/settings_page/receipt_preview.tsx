@@ -10,6 +10,7 @@ import Select from '../../ui/select';
 import useReceiptShortcut from '../../hooks/useReceiptShortcut';
 import toast from '../../utils/toast';
 import { buildPrintHtml, printDocument, rollHeightMm } from '../../utils/print_order';
+import printOnThisPc from '../../utils/print_on_this_pc';
 
 /** An example bill to judge the layout with. It is always labelled SAMPLE. */
 const EXAMPLE: Order = {
@@ -43,6 +44,7 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
   const [paper, setPaper] = useState(getBrowserPaperWidth);
   const [layout, setLayout] = useState(getReceiptLayout);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [printing, setPrinting] = useState(false);
   const [openedAt] = useState(() => new Date().toISOString());
   const [restaurant, logo, ntn, strn, footer, showVerificationQr, rates] = useWatch({
     control,
@@ -50,14 +52,42 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
   });
   const taxRate = Number(rates?.[paymentMethod]) || 0;
   const tax = Math.round((EXAMPLE.subtotal * taxRate) / 100);
-  const html = buildPrintHtml(
-    { ...EXAMPLE, paymentMethod, createdAt: openedAt, taxRate, tax, total: EXAMPLE.subtotal + tax },
-    'receipt',
-    paper === '80' ? 48 : 32,
-    { restaurant, logo, ntn, strn, footer, showVerificationQr, layout },
-  );
+  const sampleOrder = { ...EXAMPLE, paymentMethod, createdAt: openedAt, taxRate, tax, total: EXAMPLE.subtotal + tax };
+  const header = { restaurant, logo, ntn, strn, footer, showVerificationQr, layout };
+  const html = buildPrintHtml(sampleOrder, 'receipt', paper === '80' ? 48 : 32, header);
 
-  const printSample = () => printDocument(html, paper);
+  const printSample = async () => {
+    if ((window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ !== true) {
+      printDocument(html, paper);
+      return;
+    }
+    setPrinting(true);
+    let failure = '';
+    try {
+      const sent = await printOnThisPc(
+        sampleOrder,
+        'receipt',
+        undefined,
+        message => { failure = message; },
+        { width: paper === '80' ? 48 : 32, header },
+      );
+      if (sent) {
+        toast.success('Sample receipt submitted to Windows. Check printer output.');
+      } else {
+        toast.warning(failure || 'Could not submit the sample receipt to Windows.', {
+          label: 'Open print dialog',
+          onClick: () => printDocument(html, paper),
+        });
+      }
+    } catch (error) {
+      toast.warning(error instanceof Error ? error.message : 'Could not print the sample receipt.', {
+        label: 'Open print dialog',
+        onClick: () => printDocument(html, paper),
+      });
+    } finally {
+      setPrinting(false);
+    }
+  };
   useReceiptShortcut(printSample);
 
   useEffect(() => {
@@ -124,7 +154,7 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
           />
         </div>
       </div>
-      <Button type="button" variant="outline" onClick={printSample}>Print sample</Button>
+      <Button type="button" variant="outline" disabled={printing} onClick={printSample}>{printing ? "Printing sample…" : "Print sample"}</Button>
       <p className="text-center text-xs text-muted">Light saves paper. Professional adds space and clearer sections. Style and browser width save on this device. Ctrl+P prints this sample.</p>
     </div>
   );
