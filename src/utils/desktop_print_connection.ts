@@ -10,7 +10,7 @@ import type Printer from '../types/printer';
 import type Order from '../types/order';
 import can from '@shared/can';
 import receiptLogo from './receipt_logo';
-import { renderReceiptPng } from './receipt_raster';
+import { prepareReceiptDocument } from './receipt_raster';
 import type { ReceiptHeader } from './print_order';
 
 export interface DesktopConnection {
@@ -164,9 +164,9 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
         };
         const logoData = job.kind === 'receipt' ? await receiptLogo(header.logo, restaurant?._id ?? '') : undefined;
         const width = await printerWidth(job.printer, job.width);
-        const receiptPng = job.kind === 'receipt' ? await renderReceiptPng(job.order, width, header, logoData) : undefined;
+        const receiptDocument = job.kind === 'receipt' ? await prepareReceiptDocument(job.order, width, header, logoData) : undefined;
         if (!current()) break;
-        await invoke('native_print', { request: { ...job, branchId: linked.branchId, width, copies: 1, receiptPng } });
+        await invoke('native_print', { request: { ...job, branchId: linked.branchId, width, copies: 1, receiptDocument } });
       } catch {
         continue;
       }

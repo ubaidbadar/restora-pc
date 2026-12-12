@@ -5,26 +5,26 @@ import useAuthStore from '../store/auth_store';
 import sampleMe from '../test/sample_me';
 import type Order from '../types/order';
 import printOnThisPc from './print_on_this_pc';
-import { renderReceiptPng } from './receipt_raster';
+import { prepareReceiptDocument } from './receipt_raster';
 import { loadPrinterAssignments } from './desktop_print_connection';
-// jsdom has no canvas or layout engine; the real renderer is independently tested in Chromium and Windows PDF CI.
-vi.mock('./receipt_raster', () => ({ renderReceiptPng: vi.fn() }));
+// jsdom has no layout engine; the embedded document is tested separately in Chromium.
+vi.mock('./receipt_raster', () => ({ prepareReceiptDocument: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('./desktop_print_connection', () => ({ desktopPrintScope: () => 'test-scope', loadPrinterAssignments: vi.fn(async () => []), listWindowsPrinters: async () => [{ name: 'Custom virtual printer', isDefault: true }] }));
 vi.mock('./offline_db', () => ({ default: { get: vi.fn(async () => undefined), set: vi.fn(async () => undefined), clear: vi.fn(async () => undefined) } }));
 const order = { _id: 'k1', dailyToken: 'A-3', branchId: 'b1', type: 'takeaway', items: [{ itemId: 'm1', name: 'Karahi', qty: 1, price: 1400 }] } as unknown as Order;
 describe('native printing', () => {
   const fetchMock = vi.fn();
-  beforeEach(() => { localStorage.clear(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); vi.mocked(invoke).mockReset(); vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 32 : { printed: true }); vi.mocked(loadPrinterAssignments).mockResolvedValue([]); vi.mocked(renderReceiptPng).mockReset(); vi.mocked(renderReceiptPng).mockResolvedValue([137, 80, 78, 71]); useAuthStore.getState().setMe(sampleMe()); });
+  beforeEach(() => { localStorage.clear(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); vi.mocked(invoke).mockReset(); vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 32 : { printed: true }); vi.mocked(loadPrinterAssignments).mockResolvedValue([]); vi.mocked(prepareReceiptDocument).mockReset(); vi.mocked(prepareReceiptDocument).mockResolvedValue({ html: '<html>Receipt</html>', heightMm: 120 }); useAuthStore.getState().setMe(sampleMe()); });
   afterEach(() => { vi.unstubAllGlobals(); delete (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__; });
   it('browser never contacts an old agent', async () => { expect(await printOnThisPc(order, 'kitchen', 'k1')).toBe(false); expect(fetchMock).not.toHaveBeenCalled(); expect(invoke).not.toHaveBeenCalled(); });
   it('uses assigned Windows printer and driver-reported width without manual paper settings', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
     vi.mocked(loadPrinterAssignments).mockResolvedValue([{ systemName: 'Custom virtual printer', label: 'Old label', prints: ['receipt'], categoryIds: [], present: true, width: 48, copies: 5 }]);
     expect(await printOnThisPc(order, 'receipt', 'r1')).toBe(true);
-    expect(renderReceiptPng).toHaveBeenCalledWith(order, 32, expect.objectContaining({ restaurant: 'Test Grill', branch: 'Main' }), undefined);
+    expect(prepareReceiptDocument).toHaveBeenCalledWith(order, 32, expect.objectContaining({ restaurant: 'Test Grill', branch: 'Main' }), undefined);
     expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({
-      printer: 'Custom virtual printer', width: 32, copies: 1, receiptPng: [137, 80, 78, 71],
+      printer: 'Custom virtual printer', width: 32, copies: 1, receiptDocument: { html: '<html>Receipt</html>', heightMm: 120 },
     }) });
   });
   it('uses the preview layout and paper width for a desktop sample receipt', async () => {
@@ -32,7 +32,7 @@ describe('native printing', () => {
     vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 48 : { printed: true });
     const header = { restaurant: 'Unsaved name', layout: 'professional' as const, showVerificationQr: true };
     expect(await printOnThisPc(order, 'receipt', undefined, undefined, { width: 48, header })).toBe(true);
-    expect(renderReceiptPng).toHaveBeenCalledWith(order, 48, expect.objectContaining({
+    expect(prepareReceiptDocument).toHaveBeenCalledWith(order, 48, expect.objectContaining({
       restaurant: 'Unsaved name',
       layout: 'professional',
       showVerificationQr: true,
@@ -50,7 +50,7 @@ describe('native printing', () => {
   });
   it('does not send a broken receipt to the printer when artwork generation fails', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
-    vi.mocked(renderReceiptPng).mockRejectedValueOnce(new Error('Rendering failed'));
+    vi.mocked(prepareReceiptDocument).mockRejectedValueOnce(new Error('Rendering failed'));
     const report = vi.fn();
     expect(await printOnThisPc(order, 'receipt', 'r1', report)).toBe(false);
     expect(report).toHaveBeenCalledWith('Rendering failed');
@@ -72,6 +72,6 @@ describe('native printing', () => {
     expect(await printOnThisPc(order, 'kitchen', 'k1')).toBe(true);
     expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({ branchId: 'b1', orderKey: 'k1', width: 32 }) });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(renderReceiptPng).not.toHaveBeenCalled();
+    expect(prepareReceiptDocument).not.toHaveBeenCalled();
   });
 });

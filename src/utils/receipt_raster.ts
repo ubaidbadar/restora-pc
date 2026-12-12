@@ -1,5 +1,5 @@
 import type Order from '../types/order';
-import { buildPrintHtml, type ReceiptHeader } from './print_order';
+import { buildPrintHtml, mountPrintFrame, type ReceiptHeader } from './print_order';
 import toast from './toast';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -95,6 +95,24 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Receipt image encoding failed')), 'image/png'));
     if (blob.size > 2 * 1024 * 1024) throw new Error('Receipt image is too large');
     return Array.from(new Uint8Array(await blob.arrayBuffer()));
+  } finally {
+    frame.remove();
+  }
+}
+
+
+/** Prepare a self-contained HTML receipt for the native WebView2 print engine. */
+export async function prepareReceiptDocument(order: Order, width: 32 | 48, header: ReceiptHeader, logoData?: number[]): Promise<{ html: string; heightMm: number }> {
+  const logo = await embeddedLogo(header.logo, logoData).catch(() => undefined);
+  if (header.logo && !logo) toast.warning('The logo could not be loaded, so the receipt prints without it.');
+  const html = buildPrintHtml(order, 'receipt', width, { ...header, logo });
+  const { frame, ready } = mountPrintFrame(html, width === 32 ? '58' : '80');
+  try {
+    const { doc, heightMm } = await ready;
+    const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">';
+    const embedded = '<!doctype html>' + doc.documentElement.outerHTML.replace('<head>', '<head>' + policy);
+    if (new TextEncoder().encode(embedded).length > 1_800_000) throw new Error('Embedded receipt document is too large');
+    return { html: embedded, heightMm };
   } finally {
     frame.remove();
   }
