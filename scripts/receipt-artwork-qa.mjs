@@ -153,6 +153,25 @@ try {
               Math.abs(other.querySelector('.grand').getBoundingClientRect().top - totalTop) > .1) throw Error('Paid and unpaid invoices have different layout heights');
         } finally { comparison.remove(); }
       } finally { frame.remove(); }
+      const professionalFrame = document.createElement('iframe');
+      professionalFrame.style.cssText = 'position:absolute;left:-10000px;width:80mm;height:1400px';
+      professionalFrame.srcdoc = professionalHtml;
+      await new Promise(resolve => { professionalFrame.onload = resolve; document.body.appendChild(professionalFrame); });
+      try {
+        const d = professionalFrame.contentDocument;
+        await d.fonts.ready;
+        await Promise.all(Array.from(d.images, image => image.decode()));
+        const style = element => d.defaultView.getComputedStyle(element);
+        const head = d.querySelector('.head');
+        const logo = d.querySelector('.logo-slot').getBoundingClientRect();
+        const details = d.querySelector('.head-details').getBoundingClientRect();
+        const verification = d.querySelector('.verification');
+        if (style(head).flexDirection !== 'column' || Math.abs((logo.left + logo.width / 2) - (details.left + details.width / 2)) > 0.2 ||
+            style(verification).flexDirection !== 'column' || style(verification).textAlign !== 'center' ||
+            style(d.querySelector('.stamp')).position !== 'absolute' || style(d.querySelector('.grand')).borderTopStyle !== 'double') {
+          throw Error('Professional receipt alignment, QR, stamp or total styling changed');
+        }
+      } finally { professionalFrame.remove(); }
       const noQr = await renderReceiptPng(order, width, { ...header, showVerificationQr: false });
       return { png, html, remote, missing, noQr, professionalPng, professionalHtml };
     }, { order, width });
