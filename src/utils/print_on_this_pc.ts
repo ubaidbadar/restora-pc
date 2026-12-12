@@ -8,6 +8,7 @@ import { desktopPrintScope, loadPrinterAssignments, listWindowsPrinters } from '
 import { invoke } from '@tauri-apps/api/core';
 import receiptLogo from './receipt_logo';
 import { renderReceiptPng } from './receipt_raster';
+import type { ReceiptHeader } from './print_order';
 
 /**
  * Prints an order's slip on this PC's printers through the print agent, which works without internet: the printers come
@@ -18,7 +19,7 @@ import { renderReceiptPng } from './receipt_raster';
  * an offline order's kitchen slip keyed by its clientId: the synced order's slip from the server has the same key, so
  * the kitchen gets it once. Printed before counts as printed.
  */
-export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'receipt', key?: string, reportError?: (message: string) => void): Promise<boolean> {
+export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'receipt', key?: string, reportError?: (message: string) => void, options?: { width?: 32 | 48; header?: ReceiptHeader }): Promise<boolean> {
   if ((window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true) {
     const scope = desktopPrintScope();
     const workplace = useAuthStore.getState().me?.workplace;
@@ -32,12 +33,13 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     const header = {
       restaurant: workplace?.restaurant.name ?? '',
       logo: workplace?.restaurant.logo,
-      branch: branch ? [branch.name, branch.address, branch.area, branch.city].filter(Boolean).join(', ') : undefined,
+      branch: branch ? [branch.name, [branch.address, branch.area, branch.city].filter(Boolean).join(', ')].filter(Boolean).join(' · ') : undefined,
       phone: branch?.phone,
       ntn: receipt?.ntn,
       strn: receipt?.strn,
       footer: receipt?.footer,
       showVerificationQr: receipt?.showVerificationQr === true,
+      ...options?.header,
     };
     const logoData = kind === 'receipt' ? await receiptLogo(header.logo, workplace?.restaurant._id ?? '').catch(() => undefined) : undefined;
     const inventory = await Promise.all([loadPrinterAssignments(scope), listWindowsPrinters()]).catch(error => {
@@ -71,7 +73,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           failures.push(`Windows cannot find “${name}”. Choose another printer in Settings → Printing.`);
           continue;
         }
-        const width = await printerWidth(name, printer?.width);
+        const width = await printerWidth(name, options?.width ?? printer?.width);
         const receiptPng = kind === 'receipt' ? await renderReceiptPng(order, width, header, logoData) : undefined;
         if (desktopPrintScope() !== scope) return false;
         await invoke('native_print', {
