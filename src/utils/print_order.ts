@@ -307,7 +307,7 @@ export function printDocument(html: string, paper: '58' | '80') {
   frame.addEventListener('load', () => {
     const doc = frame.contentDocument;
     if (!doc || !frame.contentWindow) { frame.remove(); return; }
-    void doc.fonts.ready.then(() => {
+    void Promise.all([doc.fonts.ready, ...Array.from(doc.images, image => image.decode().catch(() => { image.remove(); }))]).then(() => {
       const heightMm = rollHeightMm(doc.body.getBoundingClientRect().height);
       const page = doc.createElement('style');
       page.textContent = `@page { size: ${paper}mm ${heightMm}mm; margin: 0; }`;
