@@ -308,7 +308,7 @@ pub async fn native_print(
 // an intermediate full-page bitmap. Only the printer driver renders the final dots.
 #[cfg(windows)]
 fn print_html(parent: &WebviewWindow, printer: &str, width: usize, doc: &ReceiptDocument) -> Result<(), String> {
-    use std::{sync::{mpsc, atomic::{AtomicU64, Ordering}}, time::Duration};
+    use std::{sync::{mpsc, Arc, atomic::{AtomicU64, AtomicU8, Ordering}}, time::Duration};
     use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse};
     use webview2_com::{
         NavigationCompletedEventHandler, PrintCompletedHandler, take_pwstr,
@@ -324,12 +324,25 @@ fn print_html(parent: &WebviewWindow, printer: &str, width: usize, doc: &Receipt
     let label = format!("receipt-print-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let paper = if width == 32 { 58.0 } else { 80.0 };
     let height = doc.height_mm;
-    let html = doc.html.replacen("<head>", "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\"><title>Restora embedded receipt</title>", 1);
+    let html = doc.html.replacen("<head>", "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">", 1);
+    // Use one title for the loaded document, distinct from the initial blank page.
+    let (head, tail) = html.split_once("<title>").ok_or("Missing receipt title")?;
+    let (_, body) = tail.split_once("</title>").ok_or("Malformed receipt title")?;
+    let html = format!("{head}<title>Restora embedded receipt</title>{body}");
     let printer = printer.to_owned();
+    let stage = Arc::new(AtomicU8::new(0));
+    let progress = stage.clone();
+    let navigating = stage.clone();
     let window = WebviewWindowBuilder::new(parent.app_handle(), label, WebviewUrl::External(tauri::Url::parse("about:blank").map_err(|e| e.to_string())?))
         .visible(false)
         .inner_size(paper * 96.0 / 25.4, 600.0)
-        .on_navigation(|url| url.as_str() == "about:blank")
+        .on_navigation(move |url| {
+            // WebView2 may report NavigateToString as a data navigation. Only
+            // accept the inline HTML during the one explicit load below.
+            url.as_str() == "about:blank"
+                || (url.as_str().starts_with("data:text/html")
+                    && navigating.compare_exchange(1, 5, Ordering::Relaxed, Ordering::Relaxed).is_ok())
+        })
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build().map_err(|e| e.to_string())?;
     let (tx, rx) = mpsc::channel::<Result<(), String>>();
@@ -341,14 +354,31 @@ fn print_html(parent: &WebviewWindow, printer: &str, width: usize, doc: &Receipt
             settings.SetIsScriptEnabled(false)?;
             settings.SetIsWebMessageEnabled(false)?;
             settings.SetAreHostObjectsAllowed(false)?;
+            progress.store(1, Ordering::Relaxed);
             let ready_tx = tx.clone();
             let mut started = false;
-            let handler = NavigationCompletedEventHandler::create(Box::new(move |sender, _args| {
+            let handler = NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
                 if started { return Ok(()); }
                 let Some(core) = sender else { return Ok(()); };
+                if let Some(args) = args {
+                    let mut success = Default::default();
+                    args.IsSuccess(&mut success)?;
+                    if !success.as_bool() {
+                        let mut status = Default::default();
+                        args.WebErrorStatus(&mut status)?;
+                        progress.store(2, Ordering::Relaxed);
+                        // The initial about:blank can be interrupted by the receipt.
+                        if status.0 != 14 {
+                            let _ = ready_tx.send(Err(format!("Receipt navigation failed ({})", status.0)));
+                        }
+                        return Ok(());
+                    }
+                }
+                progress.store(3, Ordering::Relaxed);
                 let mut title = PWSTR::null();
                 core.DocumentTitle(&mut title)?;
                 if take_pwstr(title) != "Restora embedded receipt" { return Ok(()); }
+                progress.store(4, Ordering::Relaxed);
                 started = true;
                 let done_tx = ready_tx.clone();
                 let result = (|| -> windows::core::Result<()> {
@@ -388,7 +418,13 @@ fn print_html(parent: &WebviewWindow, printer: &str, width: usize, doc: &Receipt
         if let Err(error) = result { let _ = setup_tx.send(Err(error.to_string())); }
     });
     let result = match setup {
-        Ok(()) => rx.recv_timeout(Duration::from_secs(90)).map_err(|_| "Windows did not confirm receipt submission. Check the printer before retrying.".to_string()).and_then(|result| result),
+        Ok(()) => rx.recv_timeout(Duration::from_secs(90)).map_err(|_| match stage.load(Ordering::Relaxed) {
+            0 => "Receipt window did not initialize.",
+            1 | 5 => "Receipt window did not finish loading.",
+            2 => "Receipt navigation was cancelled.",
+            3 => "Receipt document title was not ready.",
+            _ => "Windows did not confirm receipt submission. Check the printer before retrying.",
+        }.to_string()).and_then(|result| result),
         Err(error) => Err(error.to_string()),
     };
     let _ = window.destroy();
