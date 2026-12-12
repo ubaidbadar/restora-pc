@@ -66,7 +66,7 @@ export async function renderReceiptPng(order: Order, width: 32 | 48, header: Rec
     if (doc.body.scrollWidth > w + 1) throw new Error('Receipt content exceeds paper width');
     if (w <= 0 || h <= 0 || h > 10000 || w > 400) throw new Error('Invalid receipt dimensions');
     const sheet = doc.createElement('div');
-    sheet.className = 'receipt-sheet receipt';
+    sheet.className = 'receipt-sheet ' + doc.body.className;
     sheet.style.cssText = 'margin:0;background:white;width:' + bounds.width + 'px';
     const styles = doc.createElement('style');
     styles.textContent = Array.from(doc.querySelectorAll('style'), style => style.textContent).join('\n');
