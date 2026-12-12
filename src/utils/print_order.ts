@@ -298,23 +298,41 @@ export function rollHeightMm(cssHeight: number) {
   return Math.ceil((cssHeight * 25.4 / 96 + 2) * 10) / 10;
 }
 
-export function printDocument(html: string, paper: '58' | '80') {
-  // A hidden frame rather than a new window: no pop-up blocker, and it works in the installed app.
+/** The same measured HTML page is used for browser and native printing. */
+export function mountPrintFrame(html: string, paper: '58' | '80') {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
   frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${paper}mm;height:1px;border:0;visibility:hidden`;
+  const ready = new Promise<{ doc: Document; heightMm: number }>((resolve, reject) => {
+    const timeout = setTimeout(() => reject(new Error('Receipt layout timed out')), 12000);
+    frame.addEventListener('load', () => {
+      const doc = frame.contentDocument;
+      if (!doc || !frame.contentWindow) {
+        clearTimeout(timeout);
+        reject(new Error('Receipt layout unavailable'));
+        return;
+      }
+      void Promise.all([doc.fonts.ready, ...Array.from(doc.images, image => image.decode().catch(() => { image.closest('.logo-slot')?.remove(); }))]).then(() => {
+        const bounds = doc.body.getBoundingClientRect();
+        if (bounds.height <= 0 || bounds.height > 10000 || doc.body.scrollWidth > Math.ceil(bounds.width) + 1) throw new Error('Receipt does not fit the selected paper');
+        const heightMm = rollHeightMm(bounds.height);
+        const page = doc.createElement('style');
+        page.textContent = '@page { size: ' + paper + 'mm ' + heightMm + 'mm; margin: 0; }';
+        doc.head.appendChild(page);
+        resolve({ doc, heightMm });
+      }).catch(reject).finally(() => clearTimeout(timeout));
+    }, { once: true });
+  });
   frame.srcdoc = html;
-  frame.addEventListener('load', () => {
-    const doc = frame.contentDocument;
-    if (!doc || !frame.contentWindow) { frame.remove(); return; }
-    void Promise.all([doc.fonts.ready, ...Array.from(doc.images, image => image.decode().catch(() => { image.remove(); }))]).then(() => {
-      const heightMm = rollHeightMm(doc.body.getBoundingClientRect().height);
-      const page = doc.createElement('style');
-      page.textContent = `@page { size: ${paper}mm ${heightMm}mm; margin: 0; }`;
-      doc.head.appendChild(page);
-      frame.contentWindow?.addEventListener('afterprint', () => frame.remove(), { once: true });
-      frame.contentWindow?.print();
-    }).catch(() => frame.remove());
-  }, { once: true });
   document.body.appendChild(frame);
+  return { frame, ready };
+}
+
+export function printDocument(html: string, paper: '58' | '80') {
+  const { frame, ready } = mountPrintFrame(html, paper);
+  void ready.then(() => {
+    frame.contentWindow?.addEventListener('afterprint', () => frame.remove(), { once: true });
+    frame.contentWindow?.print();
+  }).catch(() => frame.remove());
 }
