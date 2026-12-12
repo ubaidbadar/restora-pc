@@ -178,8 +178,8 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
     ...override,
   };
   const taxDetails = [
-    receiptHeader.ntn && 'NTN: ' + receiptHeader.ntn,
-    receiptHeader.strn && 'STRN: ' + receiptHeader.strn,
+    receiptHeader.ntn && '<span class="tax-number">NTN: ' + escape(receiptHeader.ntn) + '</span>',
+    receiptHeader.strn && '<span class="tax-number">STRN: ' + escape(receiptHeader.strn) + '</span>',
   ].filter(Boolean).join(' · ');
   const header = isReceipt
     ? [
@@ -188,7 +188,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
         '<p class="name">' + typed(receiptHeader.restaurant ?? '') + '</p>',
         receiptHeader.branch && '<p class="small branch">' + typed(receiptHeader.branch) + '</p>',
         receiptHeader.phone && '<p class="small">' + escape(receiptHeader.phone) + '</p>',
-        taxDetails && '<p class="small tax-details">' + escape(taxDetails) + '</p>',
+        taxDetails && '<p class="small tax-details">' + taxDetails + '</p>',
         '</div>',
       ]
     : ['<p class="name">KITCHEN</p>'];
