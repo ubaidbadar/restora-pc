@@ -7,7 +7,7 @@ const order = {
   _id: 'o1', dailyToken: 4, type: 'dine_in', status: 'completed', paymentStatus: 'paid', paymentMethod: 'cash',
   items: [{ itemId: 'm1', name: 'Karahi <Half>', qty: 2, price: 1400 }],
   subtotal: 2800, discount: 0, taxRate: 16, tax: 448, deliveryFee: 0, serviceChargeType: 'percentage', serviceChargeValue: 10, serviceCharge: 280, total: 3528,
-  createdAt: '2026-12-07T10:00:00Z',
+  createdAt: '2026-12-07T10:00:00Z', verificationCode: 'AbCdEf0123456789_-abcd',
 } as unknown as Order;
 const header = { restaurant: 'تندور ہاؤس', ntn: '123', strn: '456', footer: 'شکریہ!' };
 const parse = (value: Order) => new DOMParser().parseFromString(buildPrintHtml(value, 'receipt', 48, header), 'text/html');
