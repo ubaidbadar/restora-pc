@@ -117,10 +117,16 @@ impl PrintState {
             return Err("Unknown printer mode".into());
         }
         let document = request.receipt_document.as_ref();
-        if let Some(doc) = document {
-            if request.kind != "receipt" || mode != "driver" || request.receipt_png.is_some() || !doc.height_mm.is_finite() || !(3.0..=2700.0).contains(&doc.height_mm) || doc.html.len() > 1_800_000 || !doc.html.starts_with("<!doctype html><html><head>") {
-                return Err("Invalid embedded receipt document or printer mode".into());
-            }
+        if let Some(doc) = document
+            && (request.kind != "receipt"
+                || mode != "driver"
+                || request.receipt_png.is_some()
+                || !doc.height_mm.is_finite()
+                || !(3.0..=2700.0).contains(&doc.height_mm)
+                || doc.html.len() > 1_800_000
+                || !doc.html.starts_with("<!doctype html><html><head>"))
+        {
+            return Err("Invalid embedded receipt document or printer mode".into());
         }
         if request.kind == "receipt" && mode == "driver" && document.is_none() && window.is_some() {
             return Err("Customer receipts require the embedded HTML document".into());

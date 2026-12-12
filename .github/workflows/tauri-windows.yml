@@ -1,43 +1,24 @@
 name: Restora PC Windows
 
 on:
-  push:
-    branches: [main]
-    paths: ['src/**', 'src-tauri/**', 'scripts/**', 'package.json', 'yarn.lock', 'index.html', 'vite.config.ts', 'public/**', 'shared/**']
   workflow_call:
     inputs:
       source_ref:
-        required: true
+        required: false
         type: string
-  pull_request:
-    branches: [main]
-    paths:
-      - 'src-tauri/**'
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
-      - 'package.json'
-      - 'yarn.lock'
-      - 'vite.config.ts'
-      - 'scripts/**'
-      - '.github/scripts/**'
-      - '.github/workflows/tauri-windows.yml'
   workflow_dispatch:
-
-concurrency:
-  group: restora-native-print-${{ github.ref }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
 
+env:
+  VITE_APP_URL: https://app.restora.live
+  VITE_API_URL: https://restora.live
+
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 100
-    env:
-      VITE_APP_URL: https://app.restora.live
-      VITE_API_URL: https://restora.live
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with:
@@ -46,24 +27,41 @@ jobs:
         with:
           node-version: '24'
           cache: yarn
+      - run: corepack enable && yarn install --frozen-lockfile --non-interactive
+      - run: yarn typecheck
+      - run: yarn lint
+      - run: yarn test
+      - run: yarn desktop:test
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/cache@v4
+        id: modules
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('yarn.lock', 'package.json') }}
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: yarn install --frozen-lockfile --non-interactive
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Resolve native dependencies before computing the cache key
+        run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-      - name: Install the existing web dependencies
-        run: yarn install --frozen-lockfile --non-interactive
-      - name: Validate React and TypeScript
-        run: |
-          yarn typecheck
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          yarn lint
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          yarn test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          yarn desktop:test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cache-on-failure: true
+          shared-key: restora-windows-checks
       - name: Build this repository's React assets for native resource tests
         run: yarn build
       - name: Verify real browser receipt artwork at 58 and 80 mm
@@ -71,7 +69,7 @@ jobs:
         run: |
           npm install --prefix .github/order-page-e2e --no-save --no-package-lock @playwright/test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & .github/order-page-e2e/node_modules/.bin/playwright.cmd install chromium
+          & .github/order-page-e2e/node_modules/.bin/playwright.cmd install --only-shell chromium
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:RESTORA_RECEIPT_QA_DIR = Join-Path $env:RUNNER_TEMP 'receipt-qa'
           node scripts/receipt-artwork-qa.mjs
@@ -84,8 +82,6 @@ jobs:
         run: |
           cargo fmt --manifest-path src-tauri/Cargo.toml --all
           cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
-      - name: Resolve native dependencies
-        run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
       - name: Exercise actual Windows RAW spooler using a file-backed virtual printer
@@ -182,6 +178,39 @@ jobs:
           if-no-files-found: ignore
       - name: Rust lints
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Reject agent libraries and TCP listeners in Tauri source
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem src-tauri/src -Recurse -Filter '*.rs')
+          $banned = $files | Select-String -Pattern 'restora_pc_agent|start_embedded|TcpListener|127\.0\.0\.1:17777'
+          if ($banned) { throw "Native desktop still contains legacy print-agent references: $banned" }
+          Write-Host 'PASS: no local print agent, listener, or embedded agent dependency.'
+
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/cache@v4
+        id: modules
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('yarn.lock', 'package.json') }}
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: yarn install --frozen-lockfile --non-interactive
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve native dependencies before computing the cache key
+        run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          cache-on-failure: true
+          shared-key: restora-windows-release
       - name: Compile and bundle this repository's React UI
         run: yarn desktop:build
       - name: Confirm native installer
@@ -203,6 +232,17 @@ jobs:
           name: restora-web-tauri2-win-x64-unsigned
           path: src-tauri/target/release/bundle/nsis/*setup.exe
           if-no-files-found: error
+      - name: Share exactly the release executable and bundled UI with MSIX
+        uses: actions/upload-artifact@v5
+        with:
+          name: restora-windows-runtime
+          path: |
+            src-tauri/target/release/restora-pos.exe
+            src-tauri/target/release/web/
+          retention-days: 1
+          if-no-files-found: error
+      - name: Install the WebView2 test harness
+        run: npm install --prefix .github/order-page-e2e --no-save --no-package-lock --no-audit --no-fund @playwright/test
       - name: Verify installed POS needs no localhost printing port
         shell: pwsh
         run: |
@@ -385,7 +425,7 @@ jobs:
               Start-Sleep -Seconds 1
             }
             if (-not (Test-Path $pdf)) { throw 'Windows did not deliver an actual PDF' }
-            python -m pip install opencv-python-headless
+            python -m pip install pymupdf opencv-python-headless
             if ($LASTEXITCODE -ne 0) { throw 'QR verification dependency failed' }
             python scripts/verify-installed-receipt.py $qa
             if ($LASTEXITCODE -ne 0) { throw 'Printed receipt verification failed' }
@@ -406,13 +446,6 @@ jobs:
           name: restora-installed-order-print-evidence
           path: ${{ runner.temp }}/installed-receipt-qa
           if-no-files-found: ignore
-      - name: Reject agent libraries and TCP listeners in Tauri source
-        shell: pwsh
-        run: |
-          $files = @(Get-ChildItem src-tauri/src -Recurse -Filter '*.rs')
-          $banned = $files | Select-String -Pattern 'restora_pc_agent|start_embedded|TcpListener|127\.0\.0\.1:17777'
-          if ($banned) { throw "Native desktop still contains legacy print-agent references: $banned" }
-          Write-Host 'PASS: no local print agent, listener, or embedded agent dependency.'
       - name: Upload startup diagnostic screenshot
         if: always()
         uses: actions/upload-artifact@v5
