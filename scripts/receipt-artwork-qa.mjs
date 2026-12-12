@@ -39,7 +39,7 @@ try {
       ctx.fillStyle = '#444'; ctx.fillRect(0, 0, 128, 128);
       ctx.fillStyle = 'white'; ctx.fillRect(30, 30, 68, 68);
       const logo = canvas.toDataURL('image/png');
-      const header = { restaurant: 'Tandoor House', branch: 'Main branch, Kot Khan Muhammad, Faisalabad', logo, showVerificationQr: true };
+      const header = { restaurant: 'Tandoor House', branch: 'Main branch · Kot Khan Muhammad, Faisalabad', logo, showVerificationQr: true, layout: 'light' };
       const png = await renderReceiptPng(order, width, header);
       // Exercise the actual production remote-logo path, with encoded downloaded
       // bytes, rather than only the data-URL fixture.
@@ -55,9 +55,18 @@ try {
       if (shortReceipt.length < 1000) throw Error('Short bank-paid receipt did not render');
       const html = buildPrintHtml(order, 'receipt', width, header);
       const doc = new DOMParser().parseFromString(html, 'text/html');
-      if (doc.querySelectorAll('th').length !== 4 || !doc.querySelector('.stamp') || !doc.querySelector('.logo') ||
-          !doc.querySelector('.verification svg') || !doc.querySelector('.grand').textContent.includes('2,071') || !doc.body.textContent.includes('Printed')) {
-        throw new Error('Receipt template lost required invoice content');
+      if (!doc.body.classList.contains('light') || doc.querySelectorAll('th').length !== 4 || !doc.querySelector('.stamp') || !doc.querySelector('.logo') ||
+          !doc.querySelector('.verification svg') || !doc.querySelector('.verification-copy') || !doc.querySelector('.grand').textContent.includes('2,071') || !doc.body.textContent.includes('Restora')) {
+        throw new Error('Light receipt template lost required invoice content');
+      }
+      const professionalHeader = { ...header, layout: 'professional' };
+      const professionalHtml = buildPrintHtml(order, 'receipt', width, professionalHeader);
+      const professionalDoc = new DOMParser().parseFromString(professionalHtml, 'text/html');
+      const professionalPng = await renderReceiptPng(order, width, professionalHeader);
+      if (professionalPng.length < 1000 || !professionalDoc.body.classList.contains('professional') ||
+          Array.from(professionalDoc.querySelectorAll('.meta-label'), label => label.textContent).join('|') !== 'INVOICE|DATE|ORDER|TIME' ||
+          !professionalDoc.querySelector('.verification-copy') || !professionalDoc.body.textContent.includes('Powered by Restora')) {
+        throw new Error('Professional receipt template lost required invoice content');
       }
       const disabled = buildPrintHtml(order, 'receipt', width, { ...header, showVerificationQr: false });
       const defaults = buildPrintHtml(order, 'receipt', width, { restaurant: header.restaurant, logo });
@@ -145,17 +154,23 @@ try {
         } finally { comparison.remove(); }
       } finally { frame.remove(); }
       const noQr = await renderReceiptPng(order, width, { ...header, showVerificationQr: false });
-      return { png, html, remote, missing, noQr };
+      return { png, html, remote, missing, noQr, professionalPng, professionalHtml };
     }, { order, width });
     await writeFile(join(out, 'receipt-' + width + '.png'), Buffer.from(result.png));
     await writeFile(join(out, 'remote-logo-' + width + '.png'), Buffer.from(result.remote));
     await writeFile(join(out, 'no-logo-' + width + '.png'), Buffer.from(result.missing));
     await writeFile(join(out, 'qr-disabled-' + width + '.png'), Buffer.from(result.noQr));
+    await writeFile(join(out, 'professional-' + width + '.png'), Buffer.from(result.professionalPng));
     const reference = await browser.newPage({ viewport: { width: 303, height: 1200 }, deviceScaleFactor: 2 });
     await reference.setContent(result.html);
     await reference.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images, image => image.decode())); });
     await reference.locator('body').screenshot({ path: join(out, 'web-' + width + '.png') });
     await reference.close();
+    const professionalReference = await browser.newPage({ viewport: { width: 303, height: 1400 }, deviceScaleFactor: 2 });
+    await professionalReference.setContent(result.professionalHtml);
+    await professionalReference.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images, image => image.decode())); });
+    await professionalReference.locator('body').screenshot({ path: join(out, 'web-professional-' + width + '.png') });
+    await professionalReference.close();
   }
   console.log('PASS: rendered paid four-column logo receipts at both widths.');
 } finally {
