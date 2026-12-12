@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useForm, type FieldValues } from 'react-hook-form';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useAuthStore from '../../store/auth_store';
 import sampleMe from '../../test/sample_me';
 import { rollHeightMm } from '../../utils/print_order';
 import ReceiptPreview from './receipt_preview';
+import printOnThisPc from '../../utils/print_on_this_pc';
 
 vi.mock('../../utils/offline_db', () => ({ default: { get: vi.fn(async () => undefined), set: vi.fn(async () => undefined), clear: vi.fn(async () => undefined) } }));
+vi.mock('../../utils/print_on_this_pc', () => ({ default: vi.fn(async () => true) }));
 
 function Unsaved() {
   const { control } = useForm<FieldValues>({ defaultValues: { restaurantName: 'New name', logo: '', receipt: { footer: 'See you soon' }, taxByPaymentMethod: { cash: 16, bank: 5 } } });
@@ -21,6 +23,7 @@ describe('receipt preview', () => {
   afterEach(() => {
     cleanup();
     localStorage.clear();
+    delete (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__;
   });
 
   it('remembers the receipt style and intercepts Ctrl+P only while mounted', () => {
@@ -40,6 +43,24 @@ describe('receipt preview', () => {
     expect(shortcut()).toBe(true);
     render(<Unsaved />);
     expect((screen.getByRole('combobox', { name: 'Receipt style' }) as HTMLSelectElement).value).toBe('professional');
+  });
+
+  it('prints the unsaved desktop sample through the native printer with the selected style', async () => {
+    Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
+    render(<Unsaved />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Receipt style' }), { target: { value: 'professional' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Print sample' }));
+    await waitFor(() => expect(printOnThisPc).toHaveBeenCalled());
+    expect(printOnThisPc).toHaveBeenCalledWith(
+      expect.objectContaining({ dailyToken: 'SAMPLE' }),
+      'receipt',
+      undefined,
+      expect.any(Function),
+      expect.objectContaining({
+        width: 48,
+        header: expect.objectContaining({ restaurant: 'New name', layout: 'professional' }),
+      }),
+    );
   });
 
   it('shows what is typed with the branch of this restaurant, on either paper', () => {
