@@ -19,7 +19,7 @@ function sampleOrder(ticket: TicketSample, createdAt: string): Order {
   const base: Order = {
     _id: 'kitchen-sample',
     dailyToken: 'SAMPLE',
-    branchId: 'sample-branch',
+    branchId: '',
     type: 'dine_in',
     tableName: 'T1',
     status: 'new',
@@ -78,7 +78,7 @@ export default function KitchenPreview({ control }: { control: Control<FieldValu
   const order = sampleOrder(ticket, openedAt);
   const html = buildKitchenPrintHtml(order, paper === '58' ? 32 : 48, layout);
 
-  const printSample = () => printDocument(html, paper);
+  const printSample = () => printSampleKitchen({ html, paper, order, layout });
   useReceiptShortcut(printSample);
 
   return (
