@@ -4,6 +4,7 @@ import useAuthStore from '../store/auth_store';
 import type Menu from '../types/menu';
 import type Order from '../types/order';
 import type Printer from '../types/printer';
+import type { KitchenLayout } from '@shared/restaurant_settings';
 import { desktopPrintScope, loadPrinterAssignments, listWindowsPrinters } from './desktop_print_connection';
 import { invoke } from '@tauri-apps/api/core';
 import receiptLogo from './receipt_logo';
@@ -17,7 +18,7 @@ import type { ReceiptHeader } from './print_order';
  * The native bridge deduplicates a slip by key, kind and printer. Without a `key`, a manual reprint gets a fresh key.
  * With a `key`, automatic offline and synced slips share the same key so the kitchen receives them once.
  */
-export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'receipt', key?: string, reportError?: (message: string) => void, options?: { width?: 32 | 48; header?: ReceiptHeader }): Promise<boolean> {
+export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'receipt', key?: string, reportError?: (message: string) => void, options?: { width?: 32 | 48; header?: ReceiptHeader; kitchenLayout?: KitchenLayout; ignoreKitchenCategories?: boolean }): Promise<boolean> {
   if ((window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true) {
     const scope = desktopPrintScope();
     const workplace = useAuthStore.getState().me?.workplace;
@@ -60,7 +61,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     const submitted: string[] = [];
     const failures: string[] = [];
     for (const printer of destinations) {
-      const items = kind === 'kitchen' && printer?.categoryIds.length
+      const items = kind === 'kitchen' && printer?.categoryIds.length && !options?.ignoreKitchenCategories
         ? order.items.filter(item => printer.categoryIds.includes(menu?.items.find(dish => dish._id === item.itemId)?.categoryId ?? ''))
         : order.items;
       if (desktopPrintScope() !== scope) return false;
@@ -75,7 +76,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
         }
         const width = await printerWidth(name, options?.width ?? printer?.width);
         const printableOrder = { ...order, items };
-        const kitchenLayout = workplace?.settings.kitchen?.layout ?? 'standard';
+        const kitchenLayout = options?.kitchenLayout ?? workplace?.settings.kitchen?.layout ?? 'standard';
         const receiptDocument = kind === 'receipt'
           ? await prepareReceiptDocument(order, width, header, logoData)
           : await prepareKitchenDocument(printableOrder, width, kitchenLayout);
