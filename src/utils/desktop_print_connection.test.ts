@@ -13,7 +13,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('../config/api', () => ({ default: { post: vi.fn(), patch: vi.fn() } }));
 vi.mock('./offline_db', () => ({ default: { get: vi.fn(async (key: string) => storage.get(key)), set: vi.fn(async (key: string, value: unknown) => { storage.set(key, value); return key; }), clear: vi.fn() } }));
 const printer = { systemName: 'Kitchen', label: 'Kitchen', prints: ['kitchen'], categoryIds: [], width: 32, copies: 2, present: true };
-const order = { _id: 'o1', branchId: 'b1', items: [{ itemId: 'd1', qty: 1 }] } as Order;
+const order = { _id: 'o1', dailyToken: 1, branchId: 'b1', type: 'takeaway', status: 'new', createdAt: '2026-12-13T09:00:00.000Z', items: [{ itemId: 'd1', name: 'Karahi', qty: 1, price: 100 }] } as Order;
 const job = { _id: 'job1', printer: 'Kitchen', kind: 'kitchen', orderKey: 'stable-key', width: 32, copies: 2, order, header: {} };
 let sequence = 0;
 async function connect() {
