@@ -63,7 +63,7 @@ it('previews and saves the selected kitchen layout with the restaurant settings'
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="header-top"');
 
   fireEvent.change(screen.getByRole('combobox', { name: 'Sample ticket' }), { target: { value: 'updated' } });
-  expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('2→3');
+  expect(new DOMParser().parseFromString(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')!, 'text/html').querySelector('.diff-tag--mod')?.textContent).toBe('2→3');
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="lite updated');
   fireEvent.change(screen.getByRole('combobox', { name: 'Sample ticket' }), { target: { value: 'cancelled' } });
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="lite cancelled');
