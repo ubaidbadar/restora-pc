@@ -211,6 +211,23 @@ export function rollHeightMm(cssHeight: number) {
   return Math.ceil((cssHeight * 25.4 / 96 + 2) * 10) / 10;
 }
 
+/** Match the square Light logo to the details, with a cap to leave room for text. */
+export function fitReceiptLogo(doc: Document) {
+  const logo = doc.querySelector<HTMLElement>('.light .brand-mark');
+  const details = doc.querySelector('.light .brand-info');
+  if (!logo || !details) return;
+
+  logo.style.removeProperty('--logo-size');
+  // A wider logo can wrap more text, so measure again whenever the square grows.
+  let size = 32;
+  while (size < 56) {
+    const nextSize = Math.min(56, Math.ceil(details.getBoundingClientRect().height));
+    if (nextSize <= size) break;
+    logo.style.setProperty('--logo-size', nextSize + 'px');
+    size = nextSize;
+  }
+}
+
 // Trigger layout before reading fonts.ready, including on a cold offline start.
 export async function receiptReady(doc: Document) {
   doc.body.getBoundingClientRect();
@@ -218,6 +235,7 @@ export async function receiptReady(doc: Document) {
     doc.fonts?.ready,
     ...Array.from(doc.images, image => image.decode().catch(() => image.closest('.brand-mark')?.remove())),
   ]);
+  fitReceiptLogo(doc);
 }
 
 /** The same measured HTML page is used for browser and native printing. */

@@ -6,20 +6,22 @@ interface SaveBarProps {
   control: Control<FieldValues>;
   loading?: boolean;
   requireChanges?: boolean;
-  compact?: boolean;
+  placement?: 'header' | 'footer';
 }
 
 /** Saves a settings form and warns before leaving with unsaved changes. */
-export default function SaveBar({ control, loading, requireChanges, compact = false }: SaveBarProps) {
+export default function SaveBar({ control, loading, requireChanges, placement = 'footer' }: SaveBarProps) {
   const { isDirty } = useFormState({ control });
 
   return (
     <>
-      <p role="status" className={compact ? 'sr-only' : 'me-auto text-sm font-medium text-warning-800'}>{isDirty && 'You have unsaved changes'}</p>
+      {placement === 'footer' && (
+        <p role="status" className="me-auto text-sm font-medium text-warning-800">{isDirty && 'You have unsaved changes'}</p>
+      )}
       <Button type="submit" disabled={loading || (requireChanges && !isDirty)}>
         {loading ? 'Saving…' : 'Save changes'}
       </Button>
-      <LeaveGuard when={isDirty} />
+      {placement === 'footer' && <LeaveGuard when={isDirty} />}
     </>
   );
 }

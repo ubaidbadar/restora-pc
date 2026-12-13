@@ -11,7 +11,7 @@ import type PaymentMethod from '../../types/payment_method';
 import Select from '../../ui/select';
 import useReceiptShortcut from '../../hooks/useReceiptShortcut';
 import toast from '../../utils/toast';
-import { buildPrintHtml, receiptReady, rollHeightMm } from '../../utils/print_order';
+import { buildPrintHtml, fitReceiptLogo, receiptReady, rollHeightMm } from '../../utils/print_order';
 import printSampleReceipt from '../../utils/print_sample_receipt';
 import SectionCard from '../../components/section_card';
 
@@ -55,8 +55,10 @@ const ReceiptFrame = ({ html, paper }: { html: string; paper: BrowserPaperWidth 
       const fit = () => {
         const container = frame.parentElement!;
         const width = container.getBoundingClientRect().width;
+        if (!width) return;
+        fitReceiptLogo(body.ownerDocument);
         const bounds = body.getBoundingClientRect();
-        if (!width || !bounds.width || !bounds.height) return;
+        if (!bounds.width || !bounds.height) return;
         // Only magnify the isolated preview. Its contents still lay out at the physical roll width.
         const scale = width / bounds.width;
         const height = rollHeightMm(bounds.height) * 96 / 25.4;

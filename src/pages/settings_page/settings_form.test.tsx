@@ -16,8 +16,10 @@ it('previews restaurant and invoice edits and keeps them available after a faile
   vi.mocked(api.patch).mockRejectedValueOnce(new Error('Save failed')).mockResolvedValueOnce({ data: settings });
   render(<SettingsForm section="restaurant" settings={settings} onSaved={onSaved} />);
   expect(screen.getByRole('button', { name: 'Print sample' }).getAttribute('type')).toBe('button');
-  const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
-  expect(save.disabled).toBe(true);
+  const saveButtons = screen.getAllByRole<HTMLButtonElement>('button', { name: 'Save changes' });
+  expect(saveButtons).toHaveLength(2);
+  expect(saveButtons.every(button => button.disabled)).toBe(true);
+  const [saveHeader, saveFooter] = saveButtons;
   fireEvent.change(screen.getByRole('textbox', { name: 'Restaurant name' }), { target: { value: 'Updated Grill' } });
   fireEvent.change(screen.getByLabelText('Closing line'), { target: { value: 'Visit again' } });
   fireEvent.click(screen.getByRole('radio', { name: 'Invoice preview' }));
@@ -29,11 +31,11 @@ it('previews restaurant and invoice edits and keeps them available after a faile
   expect(html).toContain('Visit again');
   expect(html).toContain('professional narrow');
   fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
-  fireEvent.click(save);
+  fireEvent.click(saveHeader!);
   await screen.findByRole('alert');
   expect(screen.getByDisplayValue('Updated Grill')).toBeTruthy();
   expect(screen.getByDisplayValue('Visit again')).toBeTruthy();
-  fireEvent.click(save);
+  fireEvent.click(saveFooter!);
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith(settings));
   expect(api.patch).toHaveBeenLastCalledWith('/settings', { restaurantName: 'Updated Grill', receipt: { footer: 'Visit again' } });
 });

@@ -31,7 +31,7 @@ try {
   };
   for (const width of [48, 32]) {
     const result = await page.evaluate(async ({ order, width }) => {
-      const { buildPrintHtml } = await import('/src/utils/print_order.ts');
+      const { buildPrintHtml, mountPrintFrame } = await import('/src/utils/print_order.ts');
       const { prepareReceiptDocument } = await import('/src/utils/receipt_document.ts');
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 128;
@@ -39,7 +39,7 @@ try {
       ctx.fillStyle = '#444'; ctx.fillRect(0, 0, 128, 128);
       ctx.fillStyle = 'white'; ctx.fillRect(30, 30, 68, 68);
       const logo = canvas.toDataURL('image/png');
-      const header = { restaurant: 'Tandoor House', branch: 'Main branch · Kot Khan Muhammad, Faisalabad', logo, showVerificationQr: true, layout: 'light' };
+      const header = { restaurant: 'Tandoor House', branch: 'Main branch · Kot Khan Muhammad, Faisalabad', logo, ntn: '1234567-8', strn: '3277876543210', showVerificationQr: true, layout: 'light' };
       const bytes = Array.from(Uint8Array.from(atob(logo.split(',')[1]), c => c.charCodeAt(0)));
       const remote = await prepareReceiptDocument(order, width, { ...header, logo: 'https://pub-test.r2.dev/r_qa/logos/logo.png' }, bytes);
       const missing = await prepareReceiptDocument(order, width, { ...header, logo: undefined });
@@ -95,7 +95,16 @@ try {
       if (unpaid.querySelector('.paid-stamp-overlay') || /\bUNPAID\b/.test(unpaid.body.textContent)) throw Error('Unpaid invoice must have no payment stamp or label');
       const cancelled = parse(buildPrintHtml({ ...order, status: 'cancelled' }, 'receipt', width, header));
       if (!cancelled.body.textContent.includes('CANCELLED')) throw Error('Cancellation warning missing');
-      return { html, remote, missing, professionalHtml, documents };
+      async function measure(markup) {
+        const { frame, ready } = mountPrintFrame(markup, width === 32 ? '58' : '80');
+        try {
+          const { doc } = await ready;
+          return '<!doctype html>' + doc.documentElement.outerHTML;
+        } finally {
+          frame.remove();
+        }
+      }
+      return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents };
     }, { order, width });
 
     // Test the actual embedded document. PNGs here are test snapshots only.
@@ -118,12 +127,15 @@ try {
             style('.total-row').borderTopStyle !== 'solid' || style('.totals-section').borderBottomStyle !== 'dashed') throw Error('Wrong stamp or borders');
         if (document.querySelector('.logo')) {
           const logo = bounds('.brand-mark');
-          if (!near(logo.width, professional ? 48 : 32) || !near(logo.width, logo.height)) throw Error('Wrong logo size');
+          const expectedLogoSize = professional ? 48 : Math.max(32, Math.min(56, Math.ceil(bounds('.brand-info').height)));
+          if (!near(logo.width, expectedLogoSize) || !near(logo.width, logo.height)) throw Error('Wrong logo size');
           if (professional ? !near(logo.left + logo.width / 2, bounds('body').left + bounds('body').width / 2)
             : !near(bounds('.brand-info').left - logo.right, 10)) throw Error('Logo alignment');
         }
         if (document.querySelector('.qr-box')) {
           const qr = bounds('.qr-box svg');
+          const box = bounds('.qr-box');
+          if (!near(box.width, qr.width) || !near(box.height, qr.height)) throw Error('QR has an outer frame');
           if (!near(qr.width, professional ? 72 : 48) || !near(qr.height, qr.width)) throw Error('QR dimensions');
         }
         for (const cell of document.querySelectorAll('th, .item-rate, .item-amount, .summary-value')) {
