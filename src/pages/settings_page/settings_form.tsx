@@ -109,6 +109,7 @@ export default function SettingsForm({ settings, section, onSaved, separateInvoi
                 options={[{ value: 'details', label: 'Details' }, ...previewOptions.filter(option => !fixedKind || option.value === fixedKind)]} onChange={showPanel} />
             </div>
             <SectionCard wide flush compactHeader title={invoiceOnly ? 'Invoice settings' : 'Restaurant details'}
+              headerClassName={details ? '' : 'max-lg:hidden! lg:@max-[44rem]/restaurant:hidden!'}
               footer={<SaveBar control={props.control} loading={props.loading} error={props.error} discard={() => setRevision(n => n + 1)} />}>
               <div inert={props.loading} className="grid min-w-0 lg:@min-[44rem]/restaurant:grid-cols-[minmax(0,1fr)_min(46%,26rem)]">
                 <div className={`min-w-0 px-5 py-5 sm:px-6 lg:@min-[44rem]/restaurant:block ${details ? '' : 'hidden'}`}>

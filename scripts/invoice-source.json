@@ -1,14 +1,14 @@
 {
   "repository": "ubaidbadar/restora-web",
-  "commit": "9212faea5c8bf712991760bd4e2a7fdae1a53765",
+  "commit": "fcf3f0c7ec14184ae2abc855f5049a0707806706",
   "hashes": {
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
-    "pages/settings_page/receipt_preview.tsx": "c0d754963b55b4a568a29e35b5152fbb8dbd305b6538dcc83548f939db9018cf",
+    "pages/settings_page/receipt_preview.tsx": "a51d646718eb152a766864da075babcc442c74eb6b1eefb14acabd9fa89d1d06",
     "pages/settings_page/kitchen_sample.ts": "923f92c2cdfa9852e031ce30015411a40cda910ea352cb700c5bf3d7ab0fe859",
     "pages/settings_page/print_preview_frame.tsx": "57f24cdff5a7d28a2b076786f30adb7ed642e0a764b978ad552c1f120257dece",
-    "pages/settings_page/restaurant_fields.tsx": "8d57f6f99d60b6480952686ad001c78b686025167b5fd832219374fa6debaaef",
+    "pages/settings_page/restaurant_fields.tsx": "889eaf998f7a72fd1ee758d5db4be0ecd22bb788ca27e19b66dda906938c82c9",
     "pages/settings_page/save_bar.tsx": "6b02d3d59af39b8df0778c25e037eff6ac1ecea5c77c7093dae5d27b605bbe78",
-    "pages/settings_page/settings_form.tsx": "4ee45e1689ac917a58b1c588fb1632701955273f5c04bba98b9d51e986735a8c",
+    "pages/settings_page/settings_form.tsx": "ca91293616f1a9f084c19652d20095df785ec6806df58232b78d8d30b2850643",
     "pages/settings_page/settings_form.test.tsx": "634cf9eb42eddff18a00988bab25dd0b66d52f3d81d50a621e5cd352e0d9bb31",
     "ui/tabs.tsx": "dc4791faa5e578c27c6a8a368a69da8337ecffa2ddae2cebbc15812a04c1ac3f",
     "utils/browser_paper_width.ts": "e58104b304c61261243e9003968ad35c73fbf222ce749e744dab9cd3934485c3",
@@ -22,6 +22,7 @@
     "utils/invoice/plus-jakarta-sans-LICENSE.txt": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af",
     "ui/select.tsx": "4a1c6ab2eaf3291b18f2fa1719dcddbbf61e84085707d6e325017013997afd88",
     "pages/settings_page/receipt_preview.test.tsx": "5343eba1d5c102bb89f5723e5d7de185cd78c8835eeee1f753bd819c786460fd",
-    "pages/settings_page/owner/owner_zone.tsx": "387a7fa61ad908e211870ea178ff72512c2d482d358dc31a9e2de8a544ecb3ca"
+    "pages/settings_page/owner/owner_zone.tsx": "387a7fa61ad908e211870ea178ff72512c2d482d358dc31a9e2de8a544ecb3ca",
+    "components/section_card.tsx": "57b79b8716eb4e0b21dfedb87b8b106decb65f276784b410fcaf8b9339e1b048"
   }
 }

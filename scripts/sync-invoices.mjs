@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const lock = new URL('invoice-source.json', import.meta.url);
 const files = [
+  'components/section_card.tsx',
   'hooks/useReceiptShortcut.ts',
   'pages/settings_page/receipt_preview.tsx',
   'pages/settings_page/kitchen_sample.ts',

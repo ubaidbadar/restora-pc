@@ -16,13 +16,14 @@ interface SectionCardProps {
   wide?: boolean;
   children: ReactNode;
   className?: string;
+  headerClassName?: string;
 }
 
 /** The one layout every Settings tab uses: header, content, footer bar. Rows inside a flush card use `px-5 sm:px-6`. */
-export default function SectionCard({ title, description, action, compactHeader = false, footer, flush = false, wide = false, children, className = '' }: SectionCardProps) {
+export default function SectionCard({ title, description, action, compactHeader = false, footer, flush = false, wide = false, children, className = '', headerClassName = '' }: SectionCardProps) {
   return (
     <section className={`rounded-card bg-surface shadow-card ${wide ? 'max-w-full' : 'max-w-3xl'} ${className}`}>
-      <header className={`flex justify-between gap-y-3 border-b border-border px-5 sm:px-6 ${compactHeader ? 'items-center gap-x-3 py-3' : 'flex-wrap items-start gap-x-4 py-4'}`}>
+      <header className={`flex justify-between gap-y-3 border-b border-border px-5 sm:px-6 ${compactHeader ? 'items-center gap-x-3 py-3' : 'flex-wrap items-start gap-x-4 py-4'} ${headerClassName}`}>
         <div className={`min-w-0 flex-1 ${compactHeader ? '' : 'basis-60'}`}>
           <h2 className="text-heading text-ink">{title}</h2>
           {description && <p className="mt-0.5 text-sm text-muted">{description}</p>}

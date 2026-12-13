@@ -6,7 +6,7 @@ import fieldError from '../../utils/field_error';
 export default function RestaurantFields({ mode = 'all', ...props }: FormComponentProps & { mode?: 'all' | 'restaurant' | 'invoice' }) {
   const { register, errors } = props;
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6">
       {mode !== 'invoice' && <>
         <LogoField {...props} />
         <Input label="Restaurant name" dir="auto" required {...register('restaurantName')} error={fieldError(errors, 'restaurantName')} />
