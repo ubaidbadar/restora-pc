@@ -59,7 +59,7 @@ export default function ReservationActions({ reservation, tables, tablesLoading,
 
   return (
     <div className="flex items-center justify-end gap-2">
-      <Button type="button" variant="secondary" onClick={pending ? confirm : seat}>
+      <Button type="button" variant="secondary" className="hidden @min-[30rem]:inline-flex" onClick={pending ? confirm : seat}>
         {pending ? 'Mark confirmed' : 'Mark seated'}
       </Button>
       <FormDrawer
@@ -92,7 +92,8 @@ export default function ReservationActions({ reservation, tables, tablesLoading,
                 trigger={expanded => <IconButton icon={MoreVertical} aria-label={`Actions for ${name}`} aria-haspopup="menu" aria-expanded={expanded} />}
                 items={[
                   ...(pending && phone ? [{ label: 'Confirm on WhatsApp', icon: MessageCircle, onClick: () => window.open(waLink(phone, message), '_blank', 'noopener,noreferrer') }] : []),
-                  ...(pending ? [{ label: 'Mark seated', icon: Check, onClick: seat }] : []),
+                  ...(pending ? [{ label: 'Mark confirmed', icon: Check, onClick: confirm }] : []),
+                  { label: 'Mark seated', icon: Check, onClick: seat },
                   { label: 'Edit reservation', icon: Pencil, onClick: openEdit },
                   { label: 'Cancel reservation', icon: X, danger: true, onClick: openCancel },
                 ]}
