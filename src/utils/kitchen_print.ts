@@ -133,8 +133,10 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
     ? order.cancellation?.at ?? order.updatedAt ?? order.createdAt
     : event === 'updated'
       ? order.updatedAt ?? order.createdAt
-      : order.createdAt;
-  const dateLabel = event === 'cancelled' ? 'Cancelled' : event === 'updated' ? 'Updated' : 'Date';
+      : event === 'reprint'
+        ? new Date().toISOString()
+        : order.createdAt;
+  const dateLabel = event === 'cancelled' ? 'Cancelled' : event === 'updated' ? 'Updated' : event === 'reprint' ? 'Reprinted' : 'Date';
   const dateTime = safeDate(dateValue);
   const detailLines = details(order).map(([label, value]) =>
     '<div class="meta-line"><span>' + escape(label) + '</span><span class="meta-value">' + typed(value) + '</span></div>'
