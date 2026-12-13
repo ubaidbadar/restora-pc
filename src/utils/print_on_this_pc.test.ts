@@ -133,3 +133,39 @@ describe('unchanged kitchen context', () => {
     expect(prepareKitchenDocument).toHaveBeenCalledWith(changed, 32, 'standard');
   });
 });
+
+
+describe('kitchen preview print', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 32 : { printed: true });
+    vi.mocked(loadPrinterAssignments).mockResolvedValue([{
+      systemName: 'Custom virtual printer',
+      label: 'Kitchen',
+      prints: ['kitchen'],
+      categoryIds: ['a-category-that-sample-items-do-not-have'],
+      present: true,
+      width: 32,
+      copies: 1,
+    }]);
+    vi.mocked(prepareKitchenDocument).mockReset();
+    vi.mocked(prepareKitchenDocument).mockResolvedValue({ html: '<html>Kitchen</html>', heightMm: 120 });
+  });
+  afterEach(() => { delete (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__; });
+
+  it('prints the selected unsaved layout and bypasses real-dish category matching for a sample ticket', async () => {
+    const sample = { ...order, branchId: '' };
+    expect(await printOnThisPc(sample, 'kitchen', 'sample-preview', undefined, {
+      width: 32,
+      kitchenLayout: 'lite',
+      ignoreKitchenCategories: true,
+    })).toBe(true);
+    expect(prepareKitchenDocument).toHaveBeenCalledWith(sample, 32, 'lite');
+    expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({
+      orderKey: 'sample-preview',
+      kind: 'kitchen',
+      printer: 'Custom virtual printer',
+    }) });
+  });
+});
