@@ -40,6 +40,7 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   expect(screen.queryByRole('textbox', { name: 'Restaurant name' })).toBeNull();
   expect(screen.queryByTitle('Kitchen slip preview')).toBeNull();
   const qr = screen.getByRole('switch', { name: 'Invoice verification QR' });
+  expect(Array.from(settingsColumn.querySelectorAll('input, select, textarea')).at(-1)).toBe(qr);
   expect(qr.closest('[aria-label="Invoice preview"]')).toBeNull();
 
   fireEvent.change(screen.getByRole('textbox', { name: 'NTN' }), { target: { value: '1234567' } });

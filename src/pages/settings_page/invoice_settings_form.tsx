@@ -8,6 +8,8 @@ import Form from '../../ui/form';
 import Button from '../../ui/button';
 import Select from '../../ui/select';
 import Tabs from '../../ui/tabs';
+import Toggle from '../../ui/toggle';
+import fieldError from '../../utils/field_error';
 import toast from '../../utils/toast';
 import PAYMENT_LABELS from '../../constants/payment_labels';
 import PAYMENT_METHODS from '../../constants/payment_methods';
@@ -94,6 +96,10 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
                     }}
                   />
                 </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Toggle label="Invoice verification QR" aria-describedby="receipt-qr-help" {...props.register('receipt.showVerificationQr')} error={fieldError(props.errors, 'receipt.showVerificationQr')} />
+                <p id="receipt-qr-help" className="text-sm text-muted">Add a code customers can scan to verify their invoice online.</p>
               </div>
             </div>
           </div>
