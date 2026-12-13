@@ -47,11 +47,8 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
       }
     >
       <div className="@container/invoice">
-        <div className="grid min-w-0 gap-6 @min-[44rem]/invoice:grid-cols-[minmax(0,1fr)_minmax(20rem,0.85fr)]">
-          <div className="min-w-0 order-2 @min-[44rem]/invoice:order-1">
-            <ReceiptPreview html={html} paper={options.paper} />
-          </div>
-          <div className="min-w-0 order-1 @min-[44rem]/invoice:order-2">
+        <div className="grid min-w-0 gap-6 @min-[40rem]/invoice:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
+          <div className="min-w-0">
             <div className="flex min-w-0 flex-col gap-5">
               <InvoiceFields {...props} />
               <div className="flex flex-col gap-4 border-t border-border pt-5">
@@ -99,6 +96,9 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
                 </div>
               </div>
             </div>
+          </div>
+          <div className="min-w-0">
+            <ReceiptPreview html={html} paper={options.paper} />
           </div>
         </div>
       </div>

@@ -23,11 +23,15 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   const { unmount } = render(<InvoiceSettingsForm settings={settings} onSaved={onSaved} />);
   const card = screen.getByRole('heading', { name: 'Invoice settings' }).closest('section')!;
   const preview = screen.getByRole('region', { name: 'Invoice preview' });
-  const settingsColumn = screen.getByRole('textbox', { name: 'NTN' }).closest('div.order-1')!;
+  const previewColumn = preview.parentElement!;
+  const settingsColumn = previewColumn.previousElementSibling!;
   expect(card.className).toContain('max-w-3xl');
   expect(card.className).not.toContain('max-w-full');
-  expect(preview.parentElement!.className).toContain('@min-[44rem]/invoice:order-1');
-  expect(settingsColumn.className).toContain('@min-[44rem]/invoice:order-2');
+  expect(previewColumn.parentElement!.className).toContain('@min-[40rem]/invoice:grid-cols-');
+  expect(settingsColumn.contains(screen.getByRole('textbox', { name: 'NTN' }))).toBe(true);
+  expect(preview.querySelector('header')).toBeNull();
+  expect(preview.className).not.toContain('shadow-card');
+  expect(screen.queryByRole('heading', { name: 'Invoice preview' })).toBeNull();
   expect(screen.getByRole('combobox', { name: 'Sample payment' }).closest('[aria-label="Invoice preview"]')).toBeNull();
   expect(screen.getByRole('radio', { name: '58 mm' }).closest('[aria-label="Invoice preview"]')).toBeNull();
 

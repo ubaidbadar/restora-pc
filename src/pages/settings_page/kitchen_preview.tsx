@@ -8,10 +8,7 @@ interface KitchenPreviewProps {
 
 export default function KitchenPreview({ html, paper }: KitchenPreviewProps) {
   return (
-    <section aria-label="Kitchen slip preview" className="@container/preview min-w-0 rounded-card bg-surface shadow-card">
-      <header className="border-b border-border p-3 @min-[23rem]/preview:px-4">
-        <h3 className="text-heading text-ink">Kitchen slip preview</h3>
-      </header>
+    <section aria-label="Kitchen slip preview" className="min-w-0">
       <PrintPreviewFrame html={html} paper={paper} title="Kitchen slip preview" />
     </section>
   );

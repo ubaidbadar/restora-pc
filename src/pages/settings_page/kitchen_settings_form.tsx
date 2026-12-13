@@ -81,11 +81,8 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
       }
     >
       <div className="@container/kitchen">
-        <div className="grid min-w-0 gap-6 @min-[44rem]/kitchen:grid-cols-[minmax(0,1fr)_minmax(20rem,0.85fr)]">
-          <div className="min-w-0 order-2 @min-[44rem]/kitchen:order-1">
-            <KitchenPreview html={html} paper={options.paper} />
-          </div>
-          <div className="min-w-0 order-1 @min-[44rem]/kitchen:order-2">
+        <div className="grid min-w-0 gap-6 @min-[40rem]/kitchen:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
+          <div className="min-w-0">
             <div className="flex flex-col gap-4">
               <Tabs<KitchenLayout>
                 name={field.name}
@@ -116,6 +113,9 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
                 onChange={options.setPaper}
               />
             </div>
+          </div>
+          <div className="min-w-0">
+            <KitchenPreview html={html} paper={options.paper} />
           </div>
         </div>
       </div>

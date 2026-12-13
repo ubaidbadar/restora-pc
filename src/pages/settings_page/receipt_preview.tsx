@@ -97,10 +97,7 @@ interface ReceiptPreviewProps {
 
 export default function ReceiptPreview({ html, paper }: ReceiptPreviewProps) {
   return (
-    <section aria-label="Invoice preview" className="@container/preview min-w-0 rounded-card bg-surface shadow-card">
-      <header className="border-b border-border p-3 @min-[23rem]/preview:px-4">
-        <h3 className="text-heading text-ink">Invoice preview</h3>
-      </header>
+    <section aria-label="Invoice preview" className="min-w-0">
       <PrintPreviewFrame html={html} paper={paper} title="Invoice preview" />
     </section>
   );
