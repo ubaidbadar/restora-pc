@@ -52,51 +52,49 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
         <div className="grid min-w-0 gap-6 @min-[40rem]/invoice:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
           <div className="min-w-0">
             <div className="flex min-w-0 flex-col gap-5">
-              <InvoiceFields {...props} />
-              <div className="flex flex-col gap-4 border-t border-border pt-5">
-                <Select
-                  aria-label="Sample payment"
-                  value={options.paymentMethod}
-                  onChange={event => options.setPaymentMethod(event.target.value as PaymentMethod)}
-                  options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))}
+              <div className="flex flex-wrap gap-2 [&_label]:px-1.5 [&_label]:text-[0.8125rem] @min-[22rem]/invoice:[&_label]:px-2 @min-[22rem]/invoice:[&_label]:text-sm">
+                <Tabs<BrowserPaperWidth>
+                  name="invoice-preview-paper"
+                  label="Paper width"
+                  fill
+                  wrap
+                  className="grow"
+                  value={options.paper}
+                  options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
+                  onChange={next => {
+                    try {
+                      setBrowserPaperWidth(next);
+                      options.setPaper(next);
+                    } catch {
+                      toast.error('Could not save paper width.');
+                    }
+                  }}
                 />
-                <div className="flex flex-wrap gap-2 [&_label]:px-1.5 [&_label]:text-[0.8125rem] @min-[22rem]/invoice:[&_label]:px-2 @min-[22rem]/invoice:[&_label]:text-sm">
-                  <Tabs<BrowserPaperWidth>
-                    name="invoice-preview-paper"
-                    label="Paper width"
-                    fill
-                    wrap
-                    className="grow"
-                    value={options.paper}
-                    options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
-                    onChange={next => {
-                      try {
-                        setBrowserPaperWidth(next);
-                        options.setPaper(next);
-                      } catch {
-                        toast.error('Could not save paper width.');
-                      }
-                    }}
-                  />
-                  <Tabs<ReceiptLayout>
-                    name="invoice-preview-style"
-                    label="Invoice style"
-                    fill
-                    wrap
-                    className="grow"
-                    value={options.layout}
-                    options={[{ value: 'light', label: 'Light' }, { value: 'professional', label: 'Professional' }]}
-                    onChange={next => {
-                      try {
-                        setReceiptLayout(next);
-                        options.setLayout(next);
-                      } catch {
-                        toast.error('Could not save invoice style.');
-                      }
-                    }}
-                  />
-                </div>
+                <Tabs<ReceiptLayout>
+                  name="invoice-preview-style"
+                  label="Invoice style"
+                  fill
+                  wrap
+                  className="grow"
+                  value={options.layout}
+                  options={[{ value: 'light', label: 'Light' }, { value: 'professional', label: 'Professional' }]}
+                  onChange={next => {
+                    try {
+                      setReceiptLayout(next);
+                      options.setLayout(next);
+                    } catch {
+                      toast.error('Could not save invoice style.');
+                    }
+                  }}
+                />
               </div>
+              <Select
+                aria-label="Sample payment"
+                value={options.paymentMethod}
+                onChange={event => options.setPaymentMethod(event.target.value as PaymentMethod)}
+                options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))}
+              />
+              <InvoiceFields {...props} />
               <div className="flex flex-col gap-1">
                 <Toggle label="Invoice verification QR" aria-describedby="receipt-qr-help" {...props.register('receipt.showVerificationQr')} error={fieldError(props.errors, 'receipt.showVerificationQr')} />
                 <p id="receipt-qr-help" className="text-sm text-muted">Add a code customers can scan to verify their invoice online.</p>

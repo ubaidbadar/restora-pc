@@ -93,6 +93,15 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
                 options={[{ value: 'standard', label: 'Standard' }, { value: 'lite', label: 'Light' }]}
                 onChange={field.onChange}
               />
+              <Tabs<BrowserPaperWidth>
+                name="kitchen-preview-paper"
+                label="Paper width"
+                fill
+                wrap
+                value={options.paper}
+                options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
+                onChange={options.setPaper}
+              />
               <Select
                 aria-label="Sample ticket"
                 value={options.ticket}
@@ -102,15 +111,6 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
                   { value: 'updated', label: 'Updated' },
                   { value: 'cancelled', label: 'Cancelled' },
                 ]}
-              />
-              <Tabs<BrowserPaperWidth>
-                name="kitchen-preview-paper"
-                label="Paper width"
-                fill
-                wrap
-                value={options.paper}
-                options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
-                onChange={options.setPaper}
               />
             </div>
           </div>

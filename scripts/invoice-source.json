@@ -1,11 +1,11 @@
 {
   "repository": "ubaidbadar/restora-web",
-  "commit": "55fc81345d0435af614492006b5b6e560c2c4917",
+  "commit": "6ad03cc1631c33157d2a3adcae87cfdb0d9440f5",
   "hashes": {
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
     "pages/settings_page/index.tsx": "9f501cebcfaf185c4ad00590f658dfc1449f26535dda7301c01058577768e4d7",
     "pages/settings_page/invoice_fields.tsx": "d541e366621c5b5af476e24fbc0b8ca3db8c37392fd83c6457da37b531493f06",
-    "pages/settings_page/invoice_settings_form.tsx": "b0f25c4ac44a70ca82c62bcac6d17157bb3e3175f583861468650cbb60cd5653",
+    "pages/settings_page/invoice_settings_form.tsx": "bf983062c2884aa7816df80e8ba347d7c430fc565a9a0ad9bddb8339b7229816",
     "pages/settings_page/invoice_settings_form.test.tsx": "260f5bfc776a333fa47f4d1faf68eba331269fb54d1a4a3266b5c966e7234092",
     "pages/settings_page/kitchen_preview.tsx": "3a7c90f4773374395a11b63b7944ac1d41d16765e5247fe98850cd4e9bf4bc46",
     "pages/settings_page/receipt_preview.tsx": "a233dd9467ef8b91b6be811e1feb68ba282685a328cfefad76c39a5078f23f9c",
