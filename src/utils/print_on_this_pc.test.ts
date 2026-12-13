@@ -79,11 +79,22 @@ describe('native printing', () => {
 });
 
 
-it('uses the restaurant-wide Lite kitchen layout for direct Windows printing', async () => {
-  Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
-  const me = sampleMe();
-  me.workplace!.settings.kitchen = { layout: 'lite' };
-  useAuthStore.getState().setMe(me);
-  expect(await printOnThisPc(order, 'kitchen', 'lite-ticket')).toBe(true);
-  expect(prepareKitchenDocument).toHaveBeenCalledWith({ ...order, items: order.items }, 32, 'lite');
+describe('native kitchen layout', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 32 : { printed: true });
+    vi.mocked(loadPrinterAssignments).mockResolvedValue([]);
+    vi.mocked(prepareKitchenDocument).mockReset();
+    vi.mocked(prepareKitchenDocument).mockResolvedValue({ html: '<html>Kitchen</html>', heightMm: 120 });
+    const me = sampleMe();
+    me.workplace!.settings.kitchen = { layout: 'lite' };
+    useAuthStore.getState().setMe(me);
+  });
+  afterEach(() => { delete (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__; });
+
+  it('uses the restaurant-wide Lite kitchen layout for direct Windows printing', async () => {
+    expect(await printOnThisPc(order, 'kitchen', 'lite-ticket')).toBe(true);
+    expect(prepareKitchenDocument).toHaveBeenCalledWith({ ...order, items: order.items }, 32, 'lite');
+  });
 });
