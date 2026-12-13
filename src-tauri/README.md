@@ -6,10 +6,12 @@ print-agent service, no pairing code, and no localhost HTTP listener or required
 
 Native commands `native_printers` and `native_print` run in the same Rust
 process and call the Windows Print Spooler directly, selecting the Windows default
-printer without a test print or a duplicate printer-settings screen. Thermal
-kitchen and receipt slips use ESC/POS bytes (58/80 mm), with a local durable
-print history for offline/duplicate suppression. An accepted spooler job is not
-proof that paper physically exited the printer.
+printer without a test print or a duplicate printer-settings screen. Kitchen slips
+and customer receipts use the same self-contained embedded HTML print document
+(58/80 mm) as browser preview and browser printing. Raw ESC/POS rendering remains
+a compatibility fallback only when a caller omits the HTML document. The native
+bridge keeps a local durable print history for offline/duplicate suppression. An
+accepted spooler job is not proof that paper physically exited the printer.
 
 The React frontend is compiled from this repository and bundled in the Windows
 NSIS installer. The WebView2 virtual-host mapping keeps its cookie/session
