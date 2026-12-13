@@ -37,7 +37,7 @@ describe('receipt preview', () => {
     const shortcut = () => fireEvent.keyDown(window, { key: 'p', ctrlKey: true });
     expect(shortcut()).toBe(false);
     const frame = document.querySelector('iframe[aria-hidden="true"]');
-    expect(frame?.getAttribute('srcdoc')).toBe(preview);
+    expect(frame?.getAttribute('srcdoc')).toBe(preview?.replace('<style>html { overflow: hidden; }</style>', ''));
     frame?.remove();
     unmount();
     expect(shortcut()).toBe(true);
@@ -84,6 +84,6 @@ describe('receipt preview', () => {
     expect(fireEvent.keyDown(window, { key: 'p', metaKey: true })).toBe(false);
     const printFrame = document.querySelector<HTMLIFrameElement>('iframe[aria-hidden="true"]')!;
     expect(printFrame.style.width).toBe('58mm');
-    expect(printFrame.srcdoc).toBe(html());
+    expect(printFrame.srcdoc).toBe(html().replace('<style>html { overflow: hidden; }</style>', ''));
   });
 });
