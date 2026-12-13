@@ -20,7 +20,7 @@ it('previews restaurant and invoice edits and keeps them available after a faile
   expect(save.disabled).toBe(true);
   fireEvent.change(screen.getByRole('textbox', { name: 'Restaurant name' }), { target: { value: 'Updated Grill' } });
   fireEvent.change(screen.getByLabelText('Closing line'), { target: { value: 'Visit again' } });
-  fireEvent.click(screen.getByRole('radio', { name: 'Invoice preview' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Print preview' }));
   fireEvent.click(screen.getByRole('radio', { name: '58 mm' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
   expect(api.patch).not.toHaveBeenCalled();
@@ -37,4 +37,25 @@ it('previews restaurant and invoice edits and keeps them available after a faile
   fireEvent.click(save);
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith(settings));
   expect(api.patch).toHaveBeenLastCalledWith('/settings', { restaurantName: 'Updated Grill', receipt: { footer: 'Visit again' } });
+});
+
+
+it('previews and saves the selected kitchen layout with the restaurant settings', async () => {
+  const settings = { ...sampleMe().workplace!.settings, restaurantName: 'Test Grill' };
+  const onSaved = vi.fn();
+  vi.mocked(api.patch).mockResolvedValue({ data: { ...settings, kitchen: { layout: 'lite' } } });
+  render(<SettingsForm section="restaurant" settings={settings} onSaved={onSaved} />);
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Lite' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Print preview' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Kitchen' }));
+  expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="lite new');
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Updated' }));
+  expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('2→3');
+  fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/settings', { kitchen: { layout: 'lite' } }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
 });
