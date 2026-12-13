@@ -60,6 +60,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     const orderKey = key ?? `${order._id}~manual-${crypto.randomUUID()}`;
     const submitted: string[] = [];
     const failures: string[] = [];
+    let skippedUnchanged = false;
     for (const printer of destinations) {
       const items = kind === 'kitchen' && printer?.categoryIds.length && !options?.ignoreKitchenCategories
         ? order.items.filter(item => printer.categoryIds.includes(menu?.items.find(dish => dish._id === item.itemId)?.categoryId ?? ''))
@@ -67,7 +68,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
       if (desktopPrintScope() !== scope) return false;
       if (!items.length) continue;
       // An update ticket carries unchanged dishes for context, but never print to a station with no changed dish.
-      if (kind === 'kitchen' && items.every(item => item.name.startsWith('ALREADY SENT '))) continue;
+      if (kind === 'kitchen' && items.every(item => item.name.startsWith('ALREADY SENT '))) { skippedUnchanged = true; continue; }
       const name = printer?.systemName ?? fallback?.name;
       try {
         if (!name || !printers.some(p => p.name === name)) {
@@ -104,7 +105,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
       reportError?.(partial + failures.join(' '));
       return false;
     }
-    if (!submitted.length && kind === 'kitchen') {
+    if (!submitted.length && kind === 'kitchen' && !skippedUnchanged) {
       reportError?.('No items matched the kitchen categories assigned in Settings → Printing.');
     }
     return submitted.length > 0;
