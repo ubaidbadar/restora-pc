@@ -107,8 +107,8 @@ try {
       return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents };
     }, { order, width });
 
-    // Test the actual embedded document. PNGs here are test snapshots only.
-    const sheet = await browser.newPage({ viewport: { width: 400, height: 1200 }, deviceScaleFactor: 4 });
+    // Keep 80 mm snapshots below the Windows artwork decoder’s 1200 px limit.
+    const sheet = await browser.newPage({ viewport: { width: 400, height: 1200 }, deviceScaleFactor: 3.75 });
     async function snapshot(html, name) {
       await sheet.setContent(html);
       await sheet.evaluate(async width => {

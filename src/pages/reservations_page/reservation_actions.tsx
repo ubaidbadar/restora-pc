@@ -1,8 +1,9 @@
-import { Check, Pencil, X } from 'lucide-react';
+import { Check, MessageCircle, MoreVertical, Pencil, X } from 'lucide-react';
 import api from '../../config/api';
 import FormDrawer from '../../components/form_drawer';
 import ReservationFields from '../../components/reservation_fields';
-import WhatsAppLink from '../../components/whatsapp_link';
+import DropdownMenu from '../../ui/dropdown_menu';
+import waLink from '../../utils/wa_link';
 import type Reservation from '../../types/reservation';
 import type Table from '../../types/table';
 import AlertModal from '../../ui/alert_modal/modal';
@@ -43,7 +44,10 @@ export default function ReservationActions({ reservation, tables, tablesLoading,
   // The HH:mm wall-clock time in PKT, for the edit form's time input.
   const editTime = new Date(new Date(reservation.dateTime).getTime() + 5 * 3_600_000).toISOString().slice(11, 16);
 
-  const updateStatus = (status: 'confirmed' | 'seated' | 'cancelled', msg: string) => {
+  const seat = () => updateStatus('seated', `${name} seated`);
+  const confirm = () => updateStatus('confirmed', `${name}'s booking confirmed`);
+
+  function updateStatus(status: 'confirmed' | 'seated' | 'cancelled', msg: string) {
     api
       .patch(`/reservations/${reservation._id}`, { status })
       .then((res) => {
@@ -51,18 +55,12 @@ export default function ReservationActions({ reservation, tables, tablesLoading,
         toast.success(msg);
       })
       .catch((err) => toast.error(getAxiosMessage(err)));
-  };
+  }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 md:justify-end">
-      {pending && phone && <WhatsAppLink phone={phone} message={message}>Confirm on WhatsApp</WhatsAppLink>}
-      {pending && (
-        <Button variant="outline" icon={Check} onClick={() => updateStatus('confirmed', `${name}'s booking confirmed`)}>
-          Mark confirmed
-        </Button>
-      )}
-      <Button variant="outline" onClick={() => updateStatus('seated', `${name} seated`)}>
-        Mark seated
+    <div className="flex items-center justify-end gap-2">
+      <Button type="button" variant="secondary" onClick={pending ? confirm : seat}>
+        {pending ? 'Mark confirmed' : 'Mark seated'}
       </Button>
       <FormDrawer
         title={`Edit booking for ${name}`}
@@ -82,16 +80,25 @@ export default function ReservationActions({ reservation, tables, tablesLoading,
             })
         }
         fields={(form) => <ReservationFields {...form} tables={tables} tablesLoading={tablesLoading} tablesError={tablesError} retryTables={retryTables} editing />}
-        component={({ open }) => <IconButton icon={Pencil} variant="outline" aria-label={`Edit reservation for ${name}`} onClick={open} />}
-      />
-      <AlertModal
-        title={`Cancel ${name}'s booking?`}
-        description={`${reservation.partySize} people at ${formatTime(reservation.dateTime)}. The booking stays on the day as cancelled.`}
-        confirmText="Cancel booking"
-        cancelText="Keep it"
-        onConfirm={() => updateStatus('cancelled', `${name}'s booking cancelled`)}
-        component={({ open }) => (
-          <IconButton icon={X} variant="outline" aria-label={`Cancel reservation for ${name}`} className="hover:border-danger-300 hover:bg-danger-50 hover:text-danger-700" onClick={open} />
+        component={({ open: openEdit }) => (
+          <AlertModal
+            title={`Cancel ${name}'s booking?`}
+            description={`${reservation.partySize} people at ${formatTime(reservation.dateTime)}. The booking stays on the day as cancelled.`}
+            confirmText="Cancel booking"
+            cancelText="Keep it"
+            onConfirm={() => updateStatus('cancelled', `${name}'s booking cancelled`)}
+            component={({ open: openCancel }) => (
+              <DropdownMenu
+                trigger={expanded => <IconButton icon={MoreVertical} aria-label={`Actions for ${name}`} aria-haspopup="menu" aria-expanded={expanded} />}
+                items={[
+                  ...(pending && phone ? [{ label: 'Confirm on WhatsApp', icon: MessageCircle, onClick: () => window.open(waLink(phone, message), '_blank', 'noopener,noreferrer') }] : []),
+                  ...(pending ? [{ label: 'Mark seated', icon: Check, onClick: seat }] : []),
+                  { label: 'Edit reservation', icon: Pencil, onClick: openEdit },
+                  { label: 'Cancel reservation', icon: X, danger: true, onClick: openCancel },
+                ]}
+              />
+            )}
+          />
         )}
       />
     </div>
