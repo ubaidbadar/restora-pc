@@ -21,6 +21,15 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   const onSaved = vi.fn();
   vi.mocked(api.patch).mockRejectedValueOnce(new Error('Save failed')).mockResolvedValueOnce({ data: saved });
   render(<InvoiceSettingsForm settings={settings} onSaved={onSaved} />);
+  const card = screen.getByRole('heading', { name: 'Invoice settings' }).closest('section')!;
+  const preview = screen.getByRole('region', { name: 'Invoice preview' });
+  const settingsColumn = screen.getByRole('textbox', { name: 'NTN' }).closest('div.order-1')!;
+  expect(card.className).toContain('max-w-3xl');
+  expect(card.className).not.toContain('max-w-full');
+  expect(preview.parentElement!.className).toContain('@min-[44rem]/invoice:order-1');
+  expect(settingsColumn.className).toContain('@min-[44rem]/invoice:order-2');
+  expect(screen.getByRole('combobox', { name: 'Sample payment' }).closest('[aria-label="Invoice preview"]')).toBeNull();
+  expect(screen.getByRole('radio', { name: '58 mm' }).closest('[aria-label="Invoice preview"]')).toBeNull();
 
   expect(screen.getByRole('textbox', { name: 'NTN' })).toBeTruthy();
   expect(screen.getByLabelText('Closing line')).toBeTruthy();
