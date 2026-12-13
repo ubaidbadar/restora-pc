@@ -108,6 +108,9 @@ describe('unchanged kitchen context', () => {
     vi.mocked(loadPrinterAssignments).mockResolvedValue([]);
     vi.mocked(prepareKitchenDocument).mockReset();
     vi.mocked(prepareKitchenDocument).mockResolvedValue({ html: '<html>Kitchen</html>', heightMm: 120 });
+    const me = sampleMe();
+    me.workplace!.settings.kitchen = { layout: 'standard' };
+    useAuthStore.getState().setMe(me);
   });
   afterEach(() => { delete (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__; });
 
