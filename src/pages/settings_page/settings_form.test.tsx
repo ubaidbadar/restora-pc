@@ -45,11 +45,11 @@ it('previews and saves the selected kitchen layout with the restaurant settings'
   const onSaved = vi.fn();
   vi.mocked(api.patch).mockResolvedValue({ data: { ...settings, kitchen: { layout: 'lite' } } });
   render(<SettingsForm section="restaurant" settings={settings} onSaved={onSaved} />);
-  expect(screen.queryByText('Kitchen slip style')).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Kitchen slip style' })).toBeNull();
 
   fireEvent.click(screen.getByRole('radio', { name: 'Print preview' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Kitchen' }));
-  expect(screen.getByText('Kitchen slip style')).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Kitchen slip style' })).toBeTruthy();
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="standard new');
   fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="lite new');
