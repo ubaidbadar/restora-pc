@@ -20,9 +20,15 @@ it('previews restaurant and invoice edits and keeps them available after a faile
   expect(save.disabled).toBe(true);
   fireEvent.change(screen.getByRole('textbox', { name: 'Restaurant name' }), { target: { value: 'Updated Grill' } });
   fireEvent.change(screen.getByLabelText('Closing line'), { target: { value: 'Visit again' } });
+  fireEvent.click(screen.getByRole('radio', { name: 'Invoice preview' }));
+  fireEvent.click(screen.getByRole('radio', { name: '58 mm' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
+  expect(api.patch).not.toHaveBeenCalled();
   const html = screen.getByTitle('Receipt preview').getAttribute('srcdoc');
   expect(html).toContain('Updated Grill');
   expect(html).toContain('Visit again');
+  expect(html).toContain('professional narrow');
+  fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
   fireEvent.click(save);
   await screen.findByRole('alert');
   expect(screen.getByDisplayValue('Updated Grill')).toBeTruthy();

@@ -28,9 +28,9 @@ describe('receipt preview', () => {
 
   it('remembers the receipt style and intercepts Ctrl+P only while mounted', () => {
     const { unmount } = render(<Unsaved />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Receipt style' }), { target: { value: 'professional' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
     const preview = screen.getByTitle('Receipt preview').getAttribute('srcdoc');
-    expect(preview).toContain('3px double black');
+    expect(preview).toContain('class="professional"');
     expect(preview).toContain('text-size-adjust: 100%');
     expect(rollHeightMm(96)).toBe(27.4);
     expect(rollHeightMm(96.1)).toBe(27.5);
@@ -42,13 +42,14 @@ describe('receipt preview', () => {
     unmount();
     expect(shortcut()).toBe(true);
     render(<Unsaved />);
-    expect((screen.getByRole('combobox', { name: 'Receipt style' }) as HTMLSelectElement).value).toBe('professional');
+    expect(screen.getByRole('radio', { name: 'Professional', checked: true })).toBeTruthy();
   });
 
-  it('prints the unsaved desktop sample through the native printer with the selected style', async () => {
+  it.each([['58 mm', 32], ['80 mm', 48]] as const)('prints the unsaved desktop sample at %s with the selected style', async (paper, width) => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
     render(<Unsaved />);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Receipt style' }), { target: { value: 'professional' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
+    fireEvent.click(screen.getByRole('radio', { name: paper }));
     fireEvent.click(screen.getByRole('button', { name: 'Print sample' }));
     await waitFor(() => expect(printOnThisPc).toHaveBeenCalled());
     expect(printOnThisPc).toHaveBeenCalledWith(
@@ -57,7 +58,7 @@ describe('receipt preview', () => {
       undefined,
       expect.any(Function),
       expect.objectContaining({
-        width: 48,
+        width,
         header: expect.objectContaining({ restaurant: 'New name', layout: 'professional' }),
       }),
     );
@@ -73,8 +74,15 @@ describe('receipt preview', () => {
     expect(html()).toContain('Tax (5%)');
     expect(html()).toMatch(/bank/i);
     expect(html()).toContain('Main');
-    expect(html()).not.toContain('48mm / 440');
-    fireEvent.change(screen.getByRole('combobox', { name: 'Paper width' }), { target: { value: '58' } });
-    expect(html()).toContain('48mm / 440');
+    const preview = screen.getByTitle('Receipt preview');
+    expect(preview.style.width).toBe('80mm');
+    expect(html()).not.toContain(' narrow"');
+    fireEvent.click(screen.getByRole('radio', { name: '58 mm' }));
+    expect(preview.style.width).toBe('58mm');
+    expect(html()).toContain(' narrow"');
+    expect(fireEvent.keyDown(window, { key: 'p', metaKey: true })).toBe(false);
+    const printFrame = document.querySelector<HTMLIFrameElement>('iframe[aria-hidden="true"]')!;
+    expect(printFrame.style.width).toBe('58mm');
+    expect(printFrame.srcdoc).toBe(html());
   });
 });

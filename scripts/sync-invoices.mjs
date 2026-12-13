@@ -1,0 +1,51 @@
+// From restora-pc, run node scripts/sync-invoices.mjs ../restora-web
+// after committing template changes in restora-web. CI checks the pinned
+// snapshot without fetching a private repo or requiring a runtime connection.
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const root = new URL('../', import.meta.url);
+const lock = new URL('invoice-source.json', import.meta.url);
+const files = [
+  'hooks/useReceiptShortcut.ts',
+  'pages/settings_page/receipt_preview.tsx',
+  'pages/settings_page/settings_form.tsx',
+  'pages/settings_page/settings_form.test.tsx',
+  'ui/tabs.tsx',
+  'utils/browser_paper_width.ts',
+  'utils/print_order.ts',
+  'utils/invoice_verification.ts',
+  'utils/invoice/invoice.ts',
+  ...['jetbrains-mono', 'plus-jakarta-sans'].flatMap(name => [
+    'utils/invoice/' + name + '.woff2', 'utils/invoice/' + name + '-LICENSE.txt',
+  ]),
+];
+function digest(file, data) {
+  const bytes = file.endsWith('.woff2') ? data : data.toString().replaceAll('\r\n', '\n');
+  return createHash('sha256').update(bytes).digest('hex');
+}
+export function verifyInvoices() {
+  const { hashes } = JSON.parse(readFileSync(lock, 'utf8'));
+  for (const file of files) {
+    if (digest(file, readFileSync(new URL('src/' + file, root))) !== hashes[file]) {
+      throw Error(file + ' differs from the pinned Restora Web invoice. Update the web source and run scripts/sync-invoices.mjs.');
+    }
+  }
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const cwd = process.argv[2];
+  if (cwd) {
+    const git = (...args) => execFileSync('git', args, { cwd });
+    const commit = git('rev-parse', 'HEAD').toString().trim();
+    const entries = files.map(file => [file, git('show', commit + ':src/' + file)]);
+    const hashes = {};
+    for (const [file, data] of entries) {
+      writeFileSync(new URL('src/' + file, root), data);
+      hashes[file] = digest(file, data);
+    }
+    writeFileSync(lock, JSON.stringify({ repository: 'ubaidbadar/restora-web', commit, hashes }, null, 2) + '\n');
+  }
+  verifyInvoices();
+}

@@ -121,7 +121,7 @@ try {
       window.measuredReceipt = null;
       const frames = new MutationObserver(records => {
         for (const record of records) for (const frame of record.addedNodes) {
-          if (!(frame instanceof HTMLIFrameElement) || !frame.srcdoc.includes('class="receipt ')) continue;
+          if (!(frame instanceof HTMLIFrameElement) || !frame.srcdoc.includes('<article class="receipt"')) continue;
           frames.disconnect();
           frame.addEventListener('load', () => {
             const doc = frame.contentDocument;

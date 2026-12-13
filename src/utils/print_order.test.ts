@@ -21,7 +21,7 @@ describe('receipt content', () => {
 
   it('isolates the direction of typed text and still escapes it', () => {
     const doc = parse(order);
-    expect(doc.querySelector('.name bdi')?.textContent).toBe('تندور ہاؤس');
+    expect(doc.querySelector('.brand-name bdi')?.textContent).toBe('تندور ہاؤس');
     expect(doc.querySelector('.footer bdi')?.textContent).toBe('شکریہ!');
     expect(doc.querySelector('tbody bdi')?.textContent).toBe('Karahi <Half>');
   });
@@ -33,13 +33,30 @@ describe('receipt content', () => {
     );
     expect(doc.body.classList.contains('professional')).toBe(true);
     expect(Array.from(doc.querySelectorAll('.meta-label'), part => part.textContent)).toEqual(['INVOICE', 'DATE', 'ORDER', 'TIME']);
-    expect(doc.querySelector('.head')?.textContent).toContain('تندور ہاؤس');
-    expect(doc.querySelector('.verification-copy')?.textContent).toContain('Scan to verify this invoice');
-    expect(doc.querySelector('.grand')?.textContent).toContain('TOTAL');
+    expect(doc.querySelector('.header')?.textContent).toContain('تندور ہاؤس');
+    expect(doc.querySelector('.verify-info')?.textContent).toContain('Scan to verify this invoice');
+    expect(doc.querySelector('.total-row')?.textContent).toContain('TOTAL');
     expect(doc.querySelector('.footer')?.textContent).toContain('Powered by Restora');
   });
 
   it('boxes a cancelled order so it cannot pass for a bill', () => {
     expect(parse({ ...order, status: 'cancelled' }).querySelector('.status')?.textContent).toBe('CANCELLED');
+  });
+});
+
+describe.each(['light', 'professional'] as const)('%s served by', layout => {
+  it.each([32, 48] as const)('keeps the staff name in order details and out of the footer at width %i', width => {
+    const staff = '  A & B <Shift>  ';
+    const render = (takenBy?: string) => new DOMParser().parseFromString(
+      buildPrintHtml({ ...order, takenBy }, 'receipt', width, { layout }), 'text/html',
+    );
+    const doc = render(staff);
+    expect(doc.querySelector('.meta-section')?.textContent).toContain('Served by' + staff.trim());
+    expect(doc.querySelector('.footer')?.textContent).not.toContain('Served by');
+    expect(doc.querySelector('.print-meta')?.textContent).toMatch(layout === 'light'
+      ? /^\d{1,2}:\d{2} [AP]M · Restora$/
+      : /^Printed \d{1,2}:\d{2} [AP]MPowered by Restora$/);
+    for (const blank of [undefined, '   ']) expect(render(blank).body.textContent).not.toContain('Served by');
+    expect(buildPrintHtml({ ...order, takenBy: staff }, 'kitchen')).not.toContain('Served by');
   });
 });
