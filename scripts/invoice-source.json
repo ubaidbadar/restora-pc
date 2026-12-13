@@ -1,6 +1,6 @@
 {
   "repository": "ubaidbadar/restora-web",
-  "commit": "431ab85b4d9cb84901d108f547f9ca6b2565a4a4",
+  "commit": "9212faea5c8bf712991760bd4e2a7fdae1a53765",
   "hashes": {
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
     "pages/settings_page/receipt_preview.tsx": "c0d754963b55b4a568a29e35b5152fbb8dbd305b6538dcc83548f939db9018cf",
@@ -22,6 +22,6 @@
     "utils/invoice/plus-jakarta-sans-LICENSE.txt": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af",
     "ui/select.tsx": "4a1c6ab2eaf3291b18f2fa1719dcddbbf61e84085707d6e325017013997afd88",
     "pages/settings_page/receipt_preview.test.tsx": "5343eba1d5c102bb89f5723e5d7de185cd78c8835eeee1f753bd819c786460fd",
-    "pages/settings_page/owner/owner_zone.tsx": "c9527fff04f5e481a87a43ed650b3b54207721e99223a6ccc74bdad6b7b79581"
+    "pages/settings_page/owner/owner_zone.tsx": "387a7fa61ad908e211870ea178ff72512c2d482d358dc31a9e2de8a544ecb3ca"
   }
 }
