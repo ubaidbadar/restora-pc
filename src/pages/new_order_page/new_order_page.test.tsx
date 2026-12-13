@@ -436,8 +436,7 @@ describe('New order (desktop)', () => {
   it('refuses an empty order and Paid without a method, but allows dine-in without a table', async () => {
     renderPage();
     await screen.findByText('Chicken Karahi');
-    placeOrder();
-    expect(await screen.findByText('Add at least one dish')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Place order' }).hasAttribute('disabled')).toBe(true);
 
     fireEvent.click(dishTile('Chicken Karahi'));
     pick(/Dine-in/);

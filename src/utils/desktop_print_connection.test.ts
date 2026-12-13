@@ -6,14 +6,24 @@ import sampleMe from '../test/sample_me';
 import useAuthStore from '../store/auth_store';
 import { connectDesktopPrinting, desktopPrintScope, pollDesktopPrinting } from './desktop_print_connection';
 import type Order from '../types/order';
+import { prepareKitchenDocument } from './receipt_document';
 const client = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn(), get: vi.fn() }));
 const storage = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('./receipt_document', { spy: true });
 vi.mock('axios', () => ({ default: { create: () => client, isAxiosError: (e: unknown) => !!(e as { isAxiosError?: boolean })?.isAxiosError } }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
+// jsdom cannot measure paper. Keep the real ticket rendering and document packaging.
+vi.mock('./print_order', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./print_order')>(),
+  mountPrintFrame: (html: string) => ({
+    frame: document.createElement('iframe'),
+    ready: Promise.resolve({ doc: new DOMParser().parseFromString(html, 'text/html'), heightMm: 120 }),
+  }),
+}));
 vi.mock('../config/api', () => ({ default: { post: vi.fn(), patch: vi.fn() } }));
 vi.mock('./offline_db', () => ({ default: { get: vi.fn(async (key: string) => storage.get(key)), set: vi.fn(async (key: string, value: unknown) => { storage.set(key, value); return key; }), clear: vi.fn() } }));
 const printer = { systemName: 'Kitchen', label: 'Kitchen', prints: ['kitchen'], categoryIds: [], width: 32, copies: 2, present: true };
-const order = { _id: 'o1', branchId: 'b1', items: [{ itemId: 'd1', qty: 1 }] } as Order;
+const order = { _id: 'o1', dailyToken: 1, branchId: 'b1', type: 'takeaway', status: 'new', createdAt: '2026-12-13T09:00:00.000Z', items: [{ itemId: 'd1', name: 'Karahi', qty: 1, price: 100 }] } as Order;
 const job = { _id: 'job1', printer: 'Kitchen', kind: 'kitchen', orderKey: 'stable-key', width: 32, copies: 2, order, header: {} };
 let sequence = 0;
 async function connect() {
@@ -35,7 +45,10 @@ describe('cloud print queue', () => {
   it('submits exact destination and Windows paper width before acknowledging', async () => {
     const scope = await connect();
     await pollDesktopPrinting(scope, () => true);
-    expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({ orderKey: 'stable-key', branchId: 'b1', printer: 'Kitchen', width: 32, copies: 1 }) });
+    expect(prepareKitchenDocument).toHaveBeenCalledWith(order, 32, 'standard');
+    expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({ orderKey: 'stable-key', branchId: 'b1', printer: 'Kitchen', width: 32, copies: 1,
+      receiptDocument: { heightMm: 120, html: expect.stringContaining('standard new paper-58') },
+    }) });
     expect(client.post).toHaveBeenCalledWith('/jobs/job1', { status: 'printed' }, expect.objectContaining({ headers: { Authorization: 'Bearer desktop-token' } }));
     expect(vi.mocked(invoke).mock.invocationCallOrder.at(-1)).toBeLessThan(client.post.mock.invocationCallOrder[0]!);
   });

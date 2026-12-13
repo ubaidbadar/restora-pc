@@ -28,7 +28,7 @@ export default async function printSlip(order: Order, kind: 'kitchen' | 'receipt
       return false;
     });
     if (sent) {
-      toast.info(kind === 'kitchen' ? 'Kitchen slip submitted to Windows. Check printer output.' : 'Receipt submitted to Windows. Check printer output.', { label: 'Print dialog', onClick: () => printOrder(order, kind) });
+      toast.info(kind === 'kitchen' ? 'Kitchen slip submitted to Windows. Check printer output.' : 'Receipt submitted to Windows. Check printer output.', { label: 'Print dialog', onClick: () => printOrder(printedOrder, kind) });
     } else {
       toast.error(failure ? 'Printing failed: ' + failure.slice(0, 300) : 'Could not submit the print job. Check your Windows printer. Check the paper before retrying.', { label: 'Print dialog', onClick: () => printOrder(order, kind) });
     }
@@ -38,5 +38,6 @@ export default async function printSlip(order: Order, kind: 'kitchen' | 'receipt
     toast.success(kind === 'kitchen' ? 'Kitchen slip sent to the printer' : 'Receipt sent to the printer');
     return;
   }
-  printOrder(order, kind);
+  const browserOrder = order.pendingSync ? order : kind === 'kitchen' ? { ...order, dailyToken: String(order.dailyToken) + ' REPRINT' } : order;
+  printOrder(browserOrder, kind);
 }

@@ -9,6 +9,9 @@ export default interface Customer {
   /** Not sent in list responses; present after the profile has loaded. */
   addresses?: string[];
   area?: string;
+  lastDeliveryArea?: string;
+  visitCount?: number;
+  lastVisitAt?: string;
   /** Not sent in list responses; present after the profile has loaded. */
   notes?: string;
   tags: string[];

@@ -40,15 +40,11 @@
   --color-hero-mid: #F6F7F9;
 
   /* The restaurant's theme (Settings → Appearance): the deep colour of the desktop sidebar and the light accent on it.
-     The themes below change these and the brand colours above; the theme cards draw from the --color-preview-* ones. */
+     The themes below change these and the brand colours above; the theme cards use these same roles. */
   --color-sidebar: #1E1B4B;
   --color-sidebar-accent: #A5B4FC;
   --color-theme-light: #4F46E5;   /* a theme's buttons in light mode, for its card */
   --color-theme-dark: #818CF8;    /* … and in dark mode */
-  --color-preview-light: #F6F7F9;
-  --color-preview-light-line: #E5E7EB;
-  --color-preview-dark: #0B0F19;
-  --color-preview-dark-line: #2A3347;
 
   /* Status: each role has a tint (50/100), an edge (200), a graphic tone (500) and text tones (600–800).
      Meaning is always repeated by a label or icon, never carried by color alone. */
@@ -171,11 +167,20 @@
 }
 
 /* Themes and dark mode (Settings → Appearance, utils/apply_appearance). <html> carries data-theme (indigo is the
-   @theme above), data-mode (light | dark: "Follow device" is worked out to one of them) and data-sidebar (theme | plain).
+   @theme above), data-mode (light | paper | dark: "Follow device" is worked out to one of them) and data-sidebar (theme | plain).
    Every theme has a light and a dark side; status colours (danger, success, warning, info) never change with the theme.
    Dark is for screens only: printing always uses the light colours. Text roles stay at 4.5:1 or more on surface and
    canvas, and on-primary on primary, in every theme and mode. */
-/* A theme card (Settings → Appearance) draws its own theme inside any other one: indigo needs its preview colours back too. */
+/* Preview cards are nested inside the active theme. Reset the light roles used by the miniature screen
+   before applying the candidate palette and its display mode. */
+.appearance-preview {
+  --color-canvas: #F6F7F9;
+  --color-surface: #FFFFFF;
+  --color-border: #E5E7EB;
+  --color-muted: #5B6474;
+  --color-primary: var(--color-theme-light);
+  --color-primary-soft: #EEF2FF;
+}
 [data-theme='indigo'] {
   --color-sidebar: #1E1B4B; --color-sidebar-accent: #A5B4FC; --color-theme-light: #4F46E5; --color-theme-dark: #818CF8;
 }
@@ -234,13 +239,16 @@
 /* Dark: near-black greys with a hint of the theme's colour, and the theme's colour lighter, with its deep colour as text
    on it. Same contrast as light: text tones (600–800) get lighter, tints (50–200) get darker. */
 @media screen {
-  :root[data-mode='paper'] {
+  :is(:root, .appearance-preview)[data-mode='paper'] {
     color-scheme: light;
-    --color-canvas: #F5EFE2; --color-surface: #FFFCF5; --color-sunken: #EEE7D8; --color-hover: #E8DFCC;
+    --color-canvas: color-mix(in srgb, #F6F2E9 94%, var(--color-theme-light));
+    --color-surface: color-mix(in srgb, #FFFCF6 97%, var(--color-theme-light));
+    --color-sunken: color-mix(in srgb, #EEE9DE 93%, var(--color-theme-light));
+    --color-hover: color-mix(in srgb, #E8E1D3 92%, var(--color-theme-light));
     --color-ink: #302A20; --color-body: #494133; --color-muted: #61594A; --color-subtle: #665D4E;
     --color-border: #D9CFB9; --color-border-strong: #867961; --color-hero-mid: var(--color-canvas);
   }
-  :root[data-mode='dark'] {
+  :is(:root, .appearance-preview)[data-mode='dark'] {
     color-scheme: dark;
     --color-canvas: color-mix(in srgb, #0B0F19 92%, var(--color-sidebar));
     --color-surface: color-mix(in srgb, #151B28 90%, var(--color-sidebar));
@@ -277,18 +285,19 @@
     --color-art-sand: #3A3122; --color-art-rice: #E8C46E; --color-art-saffron: #E39B2D; --color-art-chili: #D9614A;
     --color-art-leaf: #4FAE72; --color-art-chat: #1F3B2B;
   }
-  :root[data-theme='espresso'][data-mode='dark'] { --color-primary: #E7AE88; --color-primary-hover: #F4C6A6; }
-  :root[data-theme='orchid'][data-mode='dark'] { --color-primary: #D9A4DF; --color-primary-hover: #EAC3EF; }
-  :root[data-theme='olive'][data-mode='dark'] { --color-primary: #B5CD85; --color-primary-hover: #CDDEA8; }
-  :root[data-theme='saffron'][data-mode='dark'] { --color-primary: #FB923C; --color-primary-hover: #FDBA74; }
-  :root[data-theme='emerald'][data-mode='dark'] { --color-primary: #34D399; --color-primary-hover: #6EE7B7; }
-  :root[data-theme='ocean'][data-mode='dark'] { --color-primary: #22D3EE; --color-primary-hover: #67E8F9; }
-  :root[data-theme='bordeaux'][data-mode='dark'] { --color-primary: #FB7185; --color-primary-hover: #FDA4AF; }
-  :root[data-theme='onyx'][data-mode='dark'] { --color-primary: #FBBF24; --color-primary-hover: #FCD34D; }
+  :is(:root, .appearance-preview)[data-theme='espresso'][data-mode='dark'] { --color-primary: #E7AE88; --color-primary-hover: #F4C6A6; }
+  :is(:root, .appearance-preview)[data-theme='orchid'][data-mode='dark'] { --color-primary: #D9A4DF; --color-primary-hover: #EAC3EF; }
+  :is(:root, .appearance-preview)[data-theme='olive'][data-mode='dark'] { --color-primary: #B5CD85; --color-primary-hover: #CDDEA8; }
+  :is(:root, .appearance-preview)[data-theme='saffron'][data-mode='dark'] { --color-primary: #FB923C; --color-primary-hover: #FDBA74; }
+  :is(:root, .appearance-preview)[data-theme='emerald'][data-mode='dark'] { --color-primary: #34D399; --color-primary-hover: #6EE7B7; }
+  :is(:root, .appearance-preview)[data-theme='ocean'][data-mode='dark'] { --color-primary: #22D3EE; --color-primary-hover: #67E8F9; }
+  :is(:root, .appearance-preview)[data-theme='bordeaux'][data-mode='dark'] { --color-primary: #FB7185; --color-primary-hover: #FDA4AF; }
+  :is(:root, .appearance-preview)[data-theme='onyx'][data-mode='dark'] { --color-primary: #FBBF24; --color-primary-hover: #FCD34D; }
 }
 
 /* The desktop sidebar in the theme's deep colour (data-sidebar="theme"): white text, the light accent for what is picked. */
-:root[data-sidebar='theme'] .sidebar-brand {
+:root[data-sidebar='theme'] .sidebar-brand,
+.appearance-preview[data-sidebar='theme'] .appearance-sidebar {
   --color-surface: var(--color-sidebar);
   --color-ink: #FFFFFF;
   --color-body: rgb(255 255 255 / 0.82);
@@ -307,7 +316,8 @@
   border-color: transparent;
 }
 @media screen {
-  :root[data-sidebar='theme'][data-mode='dark'] .sidebar-brand {
+  :root[data-sidebar='theme'][data-mode='dark'] .sidebar-brand,
+  .appearance-preview[data-sidebar='theme'][data-mode='dark'] .appearance-sidebar {
     --color-sidebar-dark: color-mix(in srgb, var(--color-sidebar) 70%, #05070C);
     --color-surface: var(--color-sidebar-dark);
     background: var(--color-sidebar-dark);

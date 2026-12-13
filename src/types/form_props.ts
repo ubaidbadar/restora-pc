@@ -19,6 +19,7 @@ interface SubmitProps {
 export default interface FormProps extends Omit<FormHTMLAttributes<HTMLFormElement>, 'onSubmit'> {
   component: (props: FormComponentProps) => ReactNode;
   onSubmit?: (data: SubmitProps) => void | Promise<void>;
+  onValidationError?: () => void;
   defaultValues?: FieldValues;
   schema?: Parameters<typeof zodResolver>[0];
 }

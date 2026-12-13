@@ -19,6 +19,7 @@ interface ReservationRowProps {
 const badges = { pending: 'warning', confirmed: 'success', seated: 'neutral', cancelled: 'error' } as const;
 
 export default function ReservationRow({ reservation, tables, tablesLoading, tablesError, retryTables, onSaved }: ReservationRowProps) {
+  const assigned = tables.find(table => table._id === reservation.tableId);
   const name = reservation.customer?.name ?? 'Guest';
   const time = formatTime(reservation.dateTime);
   const open = reservation.status === 'pending' || reservation.status === 'confirmed';
@@ -33,6 +34,7 @@ export default function ReservationRow({ reservation, tables, tablesLoading, tab
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
               <span className="whitespace-nowrap font-medium tabular-nums text-ink @min-[30rem]:hidden">{time}</span>
               <span className="inline-flex items-center gap-1 tabular-nums"><Users size={15} aria-hidden="true" />{reservation.partySize} {reservation.partySize === 1 ? 'guest' : 'guests'}</span>
+              {reservation.tableId && <span className="wrap-anywhere">{assigned ? <>Table <bdi>{assigned.name}</bdi></> : tablesLoading ? 'Loading table…' : 'Assigned table unavailable'}</span>}
               <Badge variant={badges[reservation.status]}>{RESERVATION_STATUS_LABELS[reservation.status]}</Badge>
             </p>
             {reservation.note && <p dir="auto" className="mt-1.5 wrap-anywhere text-sm text-body">{reservation.note}</p>}

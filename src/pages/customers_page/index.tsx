@@ -1,3 +1,4 @@
+import { customerArea, lastVisit } from '../../utils/customer_history';
 import { Upload, Users } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router';
 import Chips from '../../ui/chips';
@@ -30,7 +31,8 @@ const FILTERS = [{ value: 'all' as CustomerFilter, label: 'All' }, ...SEGMENTS.m
 
 /** Whether a customer falls in a segment: no order for 30 days, VIP tag, or owes khata. */
 const inSegment = (customer: Customer, segment: Segment, now = Date.now()) => {
-  if (segment === 'inactive') return !customer.lastOrderAt || now - new Date(customer.lastOrderAt).getTime() > 30 * DAY_MS;
+  const last = lastVisit(customer);
+  if (segment === 'inactive') return !last || now - new Date(last).getTime() > 30 * DAY_MS;
   if (segment === 'vip') return customer.tags.includes('VIP');
   return customer.khataBalance > 0;
 };
@@ -47,7 +49,7 @@ export default function CustomersPage() {
   const q = search.trim().toLowerCase();
   const digits = q.replace(/\D/g, '').replace(/^0/, '');
   const customers = sourceList.filter(
-    (customer: Customer) => (!q || customer.name.toLowerCase().includes(q) || (digits && customer.phone.includes(digits))) && (filter === 'all' || inSegment(customer, filter)),
+    (customer: Customer) => (!q || customer.name.toLowerCase().includes(q) || customerArea(customer)?.toLowerCase().includes(q) || (digits && customer.phone.includes(digits))) && (filter === 'all' || inSegment(customer, filter)),
   );
 
   if (error && data === undefined) return <LoadFailed what="the customers" onRetry={() => get()} />;

@@ -11,11 +11,17 @@ const lock = new URL('invoice-source.json', import.meta.url);
 const files = [
   'hooks/useReceiptShortcut.ts',
   'pages/settings_page/receipt_preview.tsx',
+  'pages/settings_page/kitchen_sample.ts',
+  'pages/settings_page/print_preview_frame.tsx',
+  'pages/settings_page/restaurant_fields.tsx',
+  'pages/settings_page/save_bar.tsx',
+  'pages/settings_page/settings_section.tsx',
   'pages/settings_page/settings_form.tsx',
   'pages/settings_page/settings_form.test.tsx',
   'ui/tabs.tsx',
   'utils/browser_paper_width.ts',
   'utils/print_order.ts',
+  'utils/payment_breakdown.ts',
   'utils/invoice_verification.ts',
   'utils/invoice/invoice.ts',
   ...['jetbrains-mono', 'plus-jakarta-sans'].flatMap(name => [

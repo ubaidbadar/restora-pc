@@ -31,6 +31,7 @@ export default function PaymentPicker(props: FormComponentProps) {
       {status !== 'unpaid' && (
         <Chips register={props.register} name="paymentMethod" label={status === 'paid' ? 'Paid by' : 'They will pay by'} options={METHODS} value={(method ?? '') as (typeof PAYMENT_METHODS)[number]} wrap showLabel />
       )}
+      {status === 'unpaid' && <p className="text-xs text-muted">To split the bill, place the order and choose Pay → Split bill.</p>}
       {status === 'khata' && !customerId && !error && (
         <p className="flex items-center gap-2 rounded-control bg-warning-50 px-3 py-2 text-sm font-medium text-warning-800">
           Khata needs a saved customer: tap Add customer below.

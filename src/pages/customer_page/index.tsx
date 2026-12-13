@@ -39,10 +39,10 @@ export default function CustomerPage() {
       {!customer && !loading && <EmptyState icon={UserX} title="Customer not found" text="This customer may have been removed. Go back to the list to find someone else." />}
       {customer && (
         <>
-          <ProfileHeader customer={customer} onCustomer={(saved) => update(() => saved)} />
+          <ProfileHeader customer={customer} onCustomer={(saved) => update(current => ({ ...current, ...saved }))} />
           <ProfileStats customer={customer} />
-          <KhataCard customer={customer} onSaved={(saved) => update(() => saved)} />
-          <ProfileTabs customer={customer} onCustomer={(saved) => update(() => saved)} />
+          <KhataCard customer={customer} />
+          <ProfileTabs customer={customer} onCustomer={(saved) => update(current => ({ ...current, ...saved }))} />
         </>
       )}
     </>

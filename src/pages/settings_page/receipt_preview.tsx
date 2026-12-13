@@ -1,8 +1,8 @@
 import { Printer } from 'lucide-react';
 import Tabs from '../../ui/tabs';
 import Button from '../../ui/button';
-import { useEffect, useRef, useState } from 'react';
-import { useWatch, type Control, type FieldValues } from 'react-hook-form';
+import { useState } from 'react';
+import { useController, useWatch, type Control, type FieldValues } from 'react-hook-form';
 import type Order from '../../types/order';
 import { getBrowserPaperWidth, getReceiptLayout, setBrowserPaperWidth, setReceiptLayout, type BrowserPaperWidth, type ReceiptLayout } from '../../utils/browser_paper_width';
 import PAYMENT_LABELS from '../../constants/payment_labels';
@@ -11,9 +11,13 @@ import type PaymentMethod from '../../types/payment_method';
 import Select from '../../ui/select';
 import useReceiptShortcut from '../../hooks/useReceiptShortcut';
 import toast from '../../utils/toast';
-import { buildPrintHtml, fitReceiptLogo, receiptReady, rollHeightMm } from '../../utils/print_order';
+import { buildPrintHtml } from '../../utils/print_order';
 import printSampleReceipt from '../../utils/print_sample_receipt';
-import SectionCard from '../../components/section_card';
+import type { KitchenLayout } from '@shared/restaurant_settings';
+import { buildKitchenPrintHtml } from '../../utils/kitchen_print';
+import printSampleKitchen from '../../utils/print_sample_kitchen';
+import kitchenSample, { type TicketSample } from './kitchen_sample';
+import PrintPreviewFrame from './print_preview_frame';
 
 /** An example bill to judge the layout with. It is always labelled SAMPLE. */
 const EXAMPLE: Order = {
@@ -41,95 +45,57 @@ const EXAMPLE: Order = {
   verificationCode: 'EXAMPLE_NOT_A_REAL_QR_',
 };
 
-const ReceiptFrame = ({ html, paper }: { html: string; paper: BrowserPaperWidth }) => {
-  const frameRef = useRef<HTMLIFrameElement>(null);
-  useEffect(() => {
-    const frame = frameRef.current!;
-    let observer: ResizeObserver | undefined;
-    let animationFrame = 0;
-    const measure = () => {
-      observer?.disconnect();
-      cancelAnimationFrame(animationFrame);
-      const doc = frame.contentDocument;
-      if (!doc?.documentElement) return;
-      // Hide the preview document's scrollbar before measuring its physical paper width.
-      doc.documentElement.style.overflow = 'hidden';
-      const body = doc.body;
-      if (!body) return;
-      const fit = () => {
-        const container = frame.parentElement!;
-        const width = container.getBoundingClientRect().width;
-        if (!width) return;
-        fitReceiptLogo(body.ownerDocument);
-        const bounds = body.getBoundingClientRect();
-        if (!bounds.width || !bounds.height) return;
-        // Only magnify the isolated preview. Its contents still lay out at the physical roll width.
-        const scale = width / bounds.width;
-        const height = rollHeightMm(bounds.height) * 96 / 25.4;
-        frame.style.height = `${height}px`;
-        frame.style.transform = `scale(${scale})`;
-        container.style.height = `${Math.ceil(height * scale)}px`;
-      };
-      const scheduleFit = () => {
-        if (!frame.isConnected || frame.contentDocument?.body !== body) return;
-        cancelAnimationFrame(animationFrame);
-        animationFrame = requestAnimationFrame(fit);
-      };
-      scheduleFit();
-      void receiptReady(body.ownerDocument).then(scheduleFit);
-      if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(scheduleFit);
-        // Only the available width changes after the document and fonts load.
-        observer.observe(frame.previousElementSibling!);
-      }
-    };
+export type PreviewKind = 'invoice' | 'kitchen';
+export const previewOptions = [
+  { value: 'invoice' as const, label: 'Invoice' },
+  { value: 'kitchen' as const, label: 'Kitchen' },
+];
 
-    frame.addEventListener('load', measure);
-    measure();
-    return () => {
-      frame.removeEventListener('load', measure);
-      observer?.disconnect();
-      cancelAnimationFrame(animationFrame);
-    };
-  }, [paper]);
-  return (
-    <div className="w-full overflow-hidden rounded-b-card">
-      <div aria-hidden="true" className="h-0 w-full" />
-      <iframe
-        ref={frameRef}
-        style={{ display: 'block', border: 0, width: paper + 'mm', maxWidth: 'none', transformOrigin: 'top left', pointerEvents: 'none' }}
-        title="Receipt preview"
-        tabIndex={-1}
-        sandbox="allow-same-origin"
-        srcDoc={html}
-      />
-    </div>
-  );
-};
-
-/** The customer receipt as the form stands, saved or not. */
-export default function ReceiptPreview({ control }: { control: Control<FieldValues> }) {
-
+// Sample choices outlive the form reset after a save. Only the invoice preferences
+// are local printer defaults. Kitchen paper and ticket are for this preview only.
+export function usePreviewOptions() {
+  const [kind, setKind] = useState<PreviewKind>('invoice');
   const [paper, setPaper] = useState(getBrowserPaperWidth);
+  const [kitchenPaper, setKitchenPaper] = useState<BrowserPaperWidth>('80');
   const [layout, setLayout] = useState(getReceiptLayout);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
-  const [printing, setPrinting] = useState(false);
+  const [ticket, setTicket] = useState<TicketSample>('new');
   const [openedAt] = useState(() => new Date().toISOString());
+  return { kind, setKind, paper, setPaper, kitchenPaper, setKitchenPaper, layout, setLayout, paymentMethod, setPaymentMethod, ticket, setTicket, openedAt };
+}
+
+interface PreviewProps {
+  control: Control<FieldValues>;
+  options: ReturnType<typeof usePreviewOptions>;
+}
+
+export default function ReceiptPreview({ control, options }: PreviewProps) {
+  const { kind, setKind, layout, setLayout, paymentMethod, setPaymentMethod, ticket, setTicket, openedAt } = options;
+  const [printing, setPrinting] = useState(false);
+  const kitchen = kind === 'kitchen';
+  const paper = kitchen ? options.kitchenPaper : options.paper;
+  const { field } = useController({ control, name: 'kitchen.layout' });
+  const kitchenLayout: KitchenLayout = field.value === 'lite' ? 'lite' : 'standard';
   const [restaurant, logo, ntn, strn, footer, showVerificationQr, rates] = useWatch({
     control,
     name: ['restaurantName', 'logo', 'receipt.ntn', 'receipt.strn', 'receipt.footer', 'receipt.showVerificationQr', 'taxByPaymentMethod'],
   });
   const taxRate = Number(rates?.[paymentMethod]) || 0;
   const tax = Math.round((EXAMPLE.subtotal * taxRate) / 100);
-  const sampleOrder = { ...EXAMPLE, paymentMethod, createdAt: openedAt, taxRate, tax, total: EXAMPLE.subtotal + tax };
+  const order = kitchen ? kitchenSample(ticket, openedAt) : { ...EXAMPLE, paymentMethod, createdAt: openedAt, taxRate, tax, total: EXAMPLE.subtotal + tax };
   const header = { restaurant, logo, ntn, strn, footer, showVerificationQr, layout };
-  const html = buildPrintHtml(sampleOrder, 'receipt', paper === '80' ? 48 : 32, header);
+  const width = paper === '80' ? 48 : 32;
+  const html = kitchen ? buildKitchenPrintHtml(order, width, kitchenLayout) : buildPrintHtml(order, 'receipt', width, header);
+  const title = kitchen ? 'Kitchen slip preview' : 'Invoice preview';
 
   const printSample = async () => {
     if (printing) return;
     setPrinting(true);
     try {
-      await printSampleReceipt({ html, paper, order: sampleOrder, header });
+      if (kitchen) await printSampleKitchen({ html, paper, order, layout: kitchenLayout });
+      else await printSampleReceipt({ html, paper, order, header });
+    } catch {
+      toast.error('Could not print the sample. Check your printer and try again.');
     } finally {
       setPrinting(false);
     }
@@ -137,43 +103,51 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
   useReceiptShortcut(printSample);
 
   return (
-    <SectionCard
-      title="Invoice preview"
-      flush
-      wide
-      compactHeader
-      className="@container/receipt"
-      action={
-        <Button
-          type="button" variant="secondary" icon={Printer}
-          className="@max-[22rem]/receipt:size-control @max-[22rem]/receipt:px-0!"
-          disabled={printing} aria-busy={printing} onClick={printSample}
-        >
-          <span className="@max-[22rem]/receipt:sr-only">{printing ? 'Printing…' : 'Print sample'}</span>
+    <section aria-label={title} className="@container/preview min-w-0 rounded-card bg-surface shadow-card">
+      <header className="flex items-center justify-between gap-2 border-b border-border p-3 @min-[23rem]/preview:px-4">
+        <h2 className="text-heading text-ink @min-[44rem]/restaurant:sr-only">{title}</h2>
+        <Tabs<PreviewKind> name="print-preview-kind" label="Print preview type" fill equal wrap
+          className="hidden flex-1 @min-[44rem]/restaurant:block [&_label]:px-1.5"
+          value={kind} options={previewOptions} onChange={setKind} />
+        <Button type="button" variant="secondary" icon={Printer} title="Print sample"
+          className="shrink-0 @max-[23rem]/preview:size-control @max-[23rem]/preview:px-0!"
+          disabled={printing} aria-busy={printing} onClick={printSample}>
+          <span className="@max-[23rem]/preview:sr-only">{printing ? 'Printing…' : 'Print sample'}</span>
         </Button>
-      }
-    >
-      <div className="grid gap-3 border-b border-border p-3 @min-[23rem]/receipt:p-4">
-        <Select aria-label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
-          options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))} />
-        <div className="flex flex-wrap gap-2 [&_label]:px-1.5 [&_label]:text-[0.8125rem] @min-[22rem]/receipt:[&_label]:px-2 @min-[22rem]/receipt:[&_label]:text-sm">
-          <Tabs<BrowserPaperWidth>
-            name="preview-paper" label="Paper width" fill wrap className="grow"
+      </header>
+      <div className="grid min-w-0 gap-3 border-b border-border p-3 @min-[23rem]/preview:p-4">
+        {kitchen ? (
+          <Tabs<TicketSample> name="kitchen-preview-ticket" label="Sample ticket" fill wrap value={ticket}
+            className="[&_label]:px-2" options={[
+              { value: 'new', label: 'New' },
+              { value: 'updated', label: 'Updated' },
+              { value: 'cancelled', label: 'Cancelled' },
+            ]} onChange={setTicket} />
+        ) : (
+          <Select aria-label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
+            options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))} />
+        )}
+        <div className="flex flex-wrap gap-2 [&_label]:px-1.5 [&_label]:text-[0.8125rem] @min-[22rem]/preview:[&_label]:px-2 @min-[22rem]/preview:[&_label]:text-sm">
+          <Tabs<BrowserPaperWidth> name="preview-paper" label="Paper width" fill wrap className="grow"
             value={paper} options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
-            onChange={width => {
-              try { setBrowserPaperWidth(width); setPaper(width); } catch { toast.error('Could not save paper width.'); }
-            }}
-          />
-          <Tabs<ReceiptLayout>
-            name="preview-style" label="Receipt style" fill wrap className="grow"
-            value={layout} options={[{ value: 'light', label: 'Light' }, { value: 'professional', label: 'Professional' }]}
-            onChange={style => {
-              try { setReceiptLayout(style); setLayout(style); } catch { toast.error('Could not save receipt style.'); }
-            }}
-          />
+            onChange={next => {
+              if (kitchen) return options.setKitchenPaper(next);
+              try { setBrowserPaperWidth(next); options.setPaper(next); } catch { toast.error('Could not save paper width.'); }
+            }} />
+          {kitchen ? (
+            <Tabs<KitchenLayout> name={field.name} label="Kitchen slip style" fill wrap className="grow"
+              value={kitchenLayout} options={[{ value: 'lite', label: 'Light' }, { value: 'standard', label: 'Standard' }]}
+              onChange={field.onChange} />
+          ) : (
+            <Tabs<ReceiptLayout> name="preview-style" label="Receipt style" fill wrap className="grow"
+              value={layout} options={[{ value: 'light', label: 'Light' }, { value: 'professional', label: 'Professional' }]}
+              onChange={style => {
+                try { setReceiptLayout(style); setLayout(style); } catch { toast.error('Could not save receipt style.'); }
+              }} />
+          )}
         </div>
       </div>
-      <ReceiptFrame html={html} paper={paper} />
-    </SectionCard>
+      <PrintPreviewFrame html={html} paper={paper} title={kitchen ? title : 'Receipt preview'} />
+    </section>
   );
 }

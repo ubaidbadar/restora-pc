@@ -24,6 +24,7 @@ const settingsSchema = z.object({
     })
     .partial()
     .optional(),
+  kitchen: z.object({ layout: z.enum(['standard', 'lite']) }).partial().optional(),
 });
 
 export default settingsSchema;

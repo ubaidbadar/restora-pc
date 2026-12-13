@@ -1,5 +1,6 @@
 import { LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { signOutAccount } from '../../utils/sign_out_account';
 import authApi from '../../config/auth_api';
 import useAuthStore from '../../store/auth_store';
 import type DeviceSession from '../../types/device_session';
@@ -32,17 +33,7 @@ export default function AccountRow({ account, onRevoked }: AccountRowProps) {
       .catch((err) => toast.error(err.response?.data?.message || 'Could not switch account'));
   };
 
-  const handleSignOut = () => {
-    authApi
-      .post('/multi-session/revoke', { sessionToken: account.session.token })
-      .then((res) => {
-        toast.success(`${account.user.email} signed out`);
-        onRevoked(account.session.token);
-        // Signing out the account in use moves to the next one (its /me is in the answer), or to nobody.
-        if (current) useAuthStore.getState().setMe(res.data.me ?? null);
-      })
-      .catch((err) => toast.error(err.response?.data?.message || 'Could not sign out'));
-  };
+  const handleSignOut = () => void signOutAccount(account, onRevoked);
 
   return (
     <ListRow

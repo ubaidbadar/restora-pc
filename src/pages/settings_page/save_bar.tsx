@@ -5,27 +5,33 @@ import Button from '../../ui/button';
 interface SaveBarProps {
   control: Control<FieldValues>;
   loading?: boolean;
-  requireChanges?: boolean;
-  placement?: 'header' | 'footer';
+  error?: string;
+  discard?: () => void;
 }
 
-/** Saves a settings form and warns before leaving with unsaved changes. */
-export default function SaveBar({ control, loading, requireChanges, placement = 'footer' }: SaveBarProps) {
+/** Forms with a discard action share one sticky bar across all panels. */
+export default function SaveBar({ control, loading, error, discard }: SaveBarProps) {
   const { isDirty } = useFormState({ control });
+  if (discard && !isDirty && !error) return null;
 
-  if (placement === 'header') {
-    return <p role="status" className="text-end text-sm font-medium text-warning-800">{isDirty && 'Unsaved changes'}</p>;
-  }
-
-  return (
+  const actions = (
     <>
-      {!requireChanges && (
-        <p role="status" className="me-auto text-sm font-medium text-warning-800">{isDirty && 'You have unsaved changes'}</p>
+      {error ? <p role="alert" className="me-auto text-sm text-danger-700">{error}</p> : (
+        <p role="status" className="me-auto text-sm font-medium text-warning-800 @max-[26rem]/restaurant:sr-only">
+          {isDirty && (discard ? 'Unsaved changes' : 'You have unsaved changes')}
+        </p>
       )}
-      <Button type="submit" disabled={loading || (requireChanges && !isDirty)}>
+      {discard && <Button type="button" variant="ghost" disabled={loading} onClick={discard}>Discard</Button>}
+      <Button type="submit" disabled={loading || (!!discard && !isDirty)}>
         {loading ? 'Saving…' : 'Save changes'}
       </Button>
       <LeaveGuard when={isDirty} />
     </>
   );
+
+  return discard ? (
+    <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-3 flex flex-wrap items-center justify-end gap-2 rounded-card border border-border bg-surface p-3 shadow-card lg:bottom-2">
+      {actions}
+    </footer>
+  ) : actions;
 }

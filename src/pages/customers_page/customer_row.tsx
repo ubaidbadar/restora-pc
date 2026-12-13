@@ -1,3 +1,4 @@
+import { customerArea, lastVisit } from '../../utils/customer_history';
 import { Link } from 'react-router';
 import type Customer from '../../types/customer';
 import Avatar from '../../ui/avatar';
@@ -13,6 +14,7 @@ interface CustomerRowProps {
 
 /** Phones: name with phone and area under it. From md up the same facts line up as columns. */
 export default function CustomerRow({ customer }: CustomerRowProps) {
+  const area = customerArea(customer);
   return (
     <Link to={`/customers/${customer._id}`} className="flex h-18 items-center gap-3 rounded-card bg-surface px-4 shadow-card transition-colors -outline-offset-2 hover:bg-sunken">
       <Avatar initials={initialsOf(customer.name)} alt="" />
@@ -20,13 +22,13 @@ export default function CustomerRow({ customer }: CustomerRowProps) {
         <span className="block truncate font-medium text-ink"><bdi>{customer.name}</bdi></span>
         <span className="block truncate text-sm text-muted md:hidden">
           {formatPhone(customer.phone)}
-          {customer.area && ` · ${customer.area}`}
+          {area && ` · ${area}`}
         </span>
         <span className="hidden text-sm tabular-nums text-body md:block">{formatPhone(customer.phone)}</span>
-        <span className="hidden truncate text-sm text-muted md:block"><bdi>{customer.area}</bdi></span>
+        <span className="hidden truncate text-sm text-muted md:block"><bdi>{area || '—'}</bdi></span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1 text-sm whitespace-nowrap text-muted md:w-56 md:flex-row-reverse md:items-center md:justify-start md:gap-3">
-        {formatAgo(customer.lastOrderAt)}
+        {formatAgo(lastVisit(customer))}
         {customer.khataBalance > 0 && <Badge variant="warning">Khata {formatRs(customer.khataBalance)}</Badge>}
       </span>
     </Link>

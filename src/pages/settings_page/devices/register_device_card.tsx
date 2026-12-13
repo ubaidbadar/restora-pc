@@ -20,7 +20,7 @@ export default function RegisterDeviceCard() {
   const branchName = useWorkplace()?.branch?.name ?? 'this branch';
 
   return (
-    <SectionCard title="Use this device as a POS terminal" description={`For ${branchName}. Staff pick their name and type their PIN; every order is recorded under their name.`}>
+    <SectionCard title="Use this device as a POS terminal" description={`For ${branchName}. Staff unlock this terminal with a PIN. Choose an auto-lock timer or lock after each order during setup.`}>
       <FormDrawer
         title="Register this terminal"
         schema={deviceSchema}

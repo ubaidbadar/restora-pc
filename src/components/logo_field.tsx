@@ -56,23 +56,23 @@ export default function LogoField({ control, setValue }: FormComponentProps) {
   };
 
   return (
-    <div className="flex items-center gap-4">
-      <div className="grid size-20 shrink-0 aspect-square place-items-center overflow-hidden rounded-card border border-border bg-sunken">
+    <div className="@container/logo grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+      <div className="grid size-14 @min-[23rem]/logo:row-span-2 @min-[23rem]/logo:size-20 shrink-0 aspect-square place-items-center overflow-hidden rounded-card border border-border bg-sunken">
         {logo ? <img src={logo} alt="Restaurant logo" className="size-full aspect-square object-cover object-center" /> : <Store size={28} className="text-muted" aria-hidden="true" />}
       </div>
-      <div className="flex flex-col gap-2">
-        <div className="flex gap-2">
-          <Button as="label" variant="outline" icon={ImagePlus} className="cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus">
+      <div className="contents">
+        <div className="flex flex-wrap gap-2">
+          <Button as="label" variant="outline" icon={ImagePlus} className="cursor-pointer @max-[23rem]/logo:px-2! has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus">
             {logo ? 'Change logo' : 'Upload logo'}
             <input type="file" accept="image/*" className="sr-only" onChange={pick} />
           </Button>
           {logo && (
-            <Button type="button" variant="ghost" icon={Trash2} onClick={() => setValue('logo', undefined, { shouldDirty: true })}>
-              Remove
+            <Button type="button" variant="ghost" icon={Trash2} title="Remove logo" className="@max-[23rem]/logo:size-control @max-[23rem]/logo:px-0!" onClick={() => setValue('logo', undefined, { shouldDirty: true })}>
+              <span className="@max-[23rem]/logo:sr-only">Remove</span>
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted">Square PNG, JPG or SVG, up to 1 MB. Shown on receipts and in the app.</p>
+        <p className="col-span-full text-xs text-muted @min-[23rem]/logo:col-span-1">Square PNG, JPG or SVG, up to 1 MB. Shown on receipts and in the app.</p>
       </div>
     </div>
   );

@@ -114,6 +114,24 @@ describe('Orders board', () => {
     await waitFor(() => expect(api.request).toHaveBeenCalledWith({ method: 'post', url: '/orders/a/cancel', data: { reason: 'other', note: 'Guest paid at another counter' } }));
   });
 
+  it('splits a bill once and sends only the unpaid balance to Khata', async () => {
+    setWide(false);
+    const bill = { ...ORDERS[0]!, customerId: 'c1', items: [{ name: 'Tea', itemId: 'tea', price: 100, qty: 1 }] };
+    vi.mocked(api.post).mockResolvedValue({ data: bill });
+    render(<MemoryRouter><BoardColumns orders={[bill]} /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment for order 1' }));
+    fireEvent.click(await screen.findByText('Split bill'));
+    const balance = screen.getByRole('combobox', { name: /Balance/ });
+    expect(balance.textContent).not.toContain('Card');
+    fireEvent.click(screen.getByText('Half'));
+    fireEvent.change(balance, { target: { value: 'khata' } });
+    fireEvent.click(screen.getByText('Record part payment'));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/orders/a/payment', expect.objectContaining({
+      paymentMethod: 'split', paymentRequestId: expect.any(String),
+      payments: [{ method: 'cash', amount: 57 }, { method: 'khata', amount: 58 }],
+    })));
+  });
+
   it('allows recording payment for completed orders that are unpaid', async () => {
     setWide(false);
     const onOrderUpdated = vi.fn();

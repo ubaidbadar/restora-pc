@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import useToastStore from '../store/toast_store';
 import toast from '../utils/toast';
+
+const INSTALL_MESSAGE = 'Install Restora for quick access.';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -40,6 +43,13 @@ export default function InstallPromotion({ active }: InstallPromotionProps) {
   }, []);
 
   useEffect(() => {
+    if (!active) {
+      const store = useToastStore.getState();
+      for (const item of store.toasts) if (item.message === INSTALL_MESSAGE) store.dismiss(item.id);
+    }
+  }, [active]);
+
+  useEffect(() => {
     if (!active || !state.prompt || state.installed || state.shown) return;
 
     const deferred = state.prompt;
@@ -54,7 +64,7 @@ export default function InstallPromotion({ active }: InstallPromotionProps) {
       }
     };
 
-    toast.info('Install Restora for quick access.', {
+    toast.info(INSTALL_MESSAGE, {
       label: 'Install',
       onClick: () => void install(),
     });

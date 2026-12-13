@@ -29,7 +29,7 @@ export default function PlaceOrderBar({ control, loading, error, taxByPaymentMet
           <span className="text-xl leading-1 font-bold whitespace-nowrap tabular-nums text-ink">{formatRs(totals.total)}</span>
         </p>
         {/* `form`: on phones this bar is in a bottom sheet, outside the <form> element. */}
-        <Button type="submit" form={ORDER_FORM} size="lg" disabled={loading}>
+        <Button type="submit" form={ORDER_FORM} size="lg" disabled={loading || !itemCount}>
           {submitLabel}
         </Button>
       </div>

@@ -13,6 +13,13 @@ const header = { restaurant: 'تندور ہاؤس', ntn: '123', strn: '456', foo
 const parse = (value: Order) => new DOMParser().parseFromString(buildPrintHtml(value, 'receipt', 48, header), 'text/html');
 
 describe('receipt content', () => {
+  it('separates a partial payment from the remaining balance', () => {
+    const doc = parse({ ...order, paymentStatus: 'khata', payments: [{ method: 'cash', amount: 3000 }, { method: 'khata', amount: 528 }] });
+    expect(doc.body.textContent).toContain('CashRs 3,000');
+    expect(doc.body.textContent).toContain('Khata balanceRs 528');
+    expect(doc.querySelector('.paid-stamp-title')).toBeNull();
+  });
+
   it('shows the service charge rate and keeps each tax number whole', () => {
     const doc = parse(order);
     expect(doc.body.textContent).toContain('Service charge (10%)');

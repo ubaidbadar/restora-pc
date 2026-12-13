@@ -1,3 +1,4 @@
+import { customerArea } from '../../utils/customer_history';
 import { MessageCircle, Phone, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import Can from '../../components/can';
@@ -19,6 +20,7 @@ interface ProfileHeaderProps {
 
 /** Who the customer is, and one row of actions: New order, call, WhatsApp, and ⋯ for the rest. */
 export default function ProfileHeader({ customer, onCustomer }: ProfileHeaderProps) {
+  const area = customerArea(customer);
   return (
     <header className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-center gap-3 sm:gap-4">
@@ -27,7 +29,7 @@ export default function ProfileHeader({ customer, onCustomer }: ProfileHeaderPro
           <h1 className="truncate h2 text-ink"><bdi>{customer.name}</bdi></h1>
           <p className="text-sm tabular-nums text-muted">
             {formatPhone(customer.phone)}
-            {customer.area && ` · ${customer.area}`}
+            {area && ` · ${area}`}
           </p>
           <p className="mt-1.5 flex flex-wrap gap-1 empty:hidden">
             {customer.whatsappOptIn && <Badge variant="success">Gets WhatsApp offers</Badge>}

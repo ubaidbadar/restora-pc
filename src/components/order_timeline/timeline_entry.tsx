@@ -1,4 +1,6 @@
 import CANCEL_REASON_LABELS from '../../constants/cancel_reason_labels';
+import { paymentText } from '../../utils/payment_breakdown';
+import type Order from '../../types/order';
 import PAYMENT_LABELS from '../../constants/payment_labels';
 import STATUS_LABELS from '../../constants/status_labels';
 import type AuditEntry from '../../types/audit_entry';
@@ -39,10 +41,11 @@ export default function TimelineEntry({ entry, orderAt }: TimelineEntryProps) {
       return <TimelineRow tone="neutral" title={accepted ? 'Accepted' : `Marked ${STATUS_LABELS[status] ?? status}`} {...row} />;
     }
     case 'order.payment_recorded': {
+      const parts = Array.isArray(after.payments) ? paymentText(after.payments as Order['payments']) : '';
       const khata = after.paymentStatus === 'khata';
       const method = PAYMENT_LABELS[after.paymentMethod as PaymentMethod];
       return (
-        <TimelineRow tone="success" title={khata ? 'Added to khata' : `Paid · ${method}`} {...row}>
+        <TimelineRow tone="success" title={parts || (khata ? 'Added to khata' : `Paid · ${method}`)} {...row}>
           {formatRs(Number(after.total))}
           {Number(after.tax) > 0 && `, with ${formatRs(Number(after.tax))} tax`}
           {before.discount !== undefined && before.discount !== after.discount && ` · discount ${formatRs(Number(before.discount))} → ${formatRs(Number(after.discount))}`}

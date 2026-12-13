@@ -29,6 +29,7 @@ export default function sampleMe(): Me {
         taxSet: true,
         taxByPaymentMethod: { cash: 15, card: 5, jazzcash: 5, easypaisa: 5, bank: 5 },
         whatsappTemplates: { winback: '', reservation: '' },
+        kitchen: { layout: 'standard' },
       },
     },
   };

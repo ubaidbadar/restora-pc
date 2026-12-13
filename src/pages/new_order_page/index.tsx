@@ -250,7 +250,7 @@ export default function NewOrderPage({ editing }: { editing?: Editing }) {
               outbox.replace(order._id, { body: { ...(waitingOrder.body as object), ...changes }, preview });
               // The server only ever sees the final order, so it prints no "CHANGED" slip: this PC prints what changed.
               const items = kitchenChanges((waitingOrder.preview as Order).items, preview.items);
-              if (items.length) void printOnThisPc({ ...preview, dailyToken: `${token} CHANGED`, items }, 'kitchen', `${order._id}~edit-${Date.now().toString(36)}`);
+              if (items.some(item => !item.name.startsWith('ALREADY SENT '))) void printOnThisPc({ ...preview, dailyToken: `${token} CHANGED`, items }, 'kitchen', `${order._id}~edit-${Date.now().toString(36)}`);
               return done(`Order ${token} changed. It will be sent when the internet is back.`, preview);
             }
             // No internet: the edit waits in the outbox and the board shows it at once.

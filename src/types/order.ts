@@ -35,6 +35,7 @@ export default interface Order {
   total: number;
   /** How the customer paid. Empty until they pay; tax is added then. */
   paymentMethod?: PaymentMethod;
+  payments?: { method: PaymentMethod | 'khata'; amount: number }[];
   paymentStatus: PaymentStatus;
   tableId?: string;
   /** The table's name when the order was placed. */

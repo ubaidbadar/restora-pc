@@ -183,7 +183,7 @@ export default function App() {
 
   return (
     <>
-      <InstallPromotion active={!loading} />
+      <InstallPromotion active={!loading && location.pathname === '/'} />
       {loading ? (
         // The same cloche as index.html's boot screen, so the hand-over from the download to the app is seamless.
         <div className="grid min-h-dvh place-items-center">

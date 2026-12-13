@@ -29,8 +29,8 @@ describe.each(THEMES.map((theme) => theme.value))('theme %s', (theme) => {
   const light = (name: string) => (theme === 'indigo' ? token('@theme {', name) : token(`[data-theme='${theme}'] {`, name)) ?? token('@theme {', name)!;
   const sidebar = token(`[data-theme='${theme}'] {`, 'sidebar')!;
   const sidebarAccent = token(`[data-theme='${theme}'] {`, 'sidebar-accent')!;
-  const darkPrimary = theme === 'indigo' ? token(":root[data-mode='dark'] {", 'primary')! : token(`:root[data-theme='${theme}'][data-mode='dark']`, 'primary')!;
-  const darkHover = theme === 'indigo' ? token(":root[data-mode='dark'] {", 'primary-hover')! : token(`:root[data-theme='${theme}'][data-mode='dark']`, 'primary-hover')!;
+  const darkPrimary = theme === 'indigo' ? token(":is(:root, .appearance-preview)[data-mode='dark'] {", 'primary')! : token(`:is(:root, .appearance-preview)[data-theme='${theme}'][data-mode='dark']`, 'primary')!;
+  const darkHover = theme === 'indigo' ? token(":is(:root, .appearance-preview)[data-mode='dark'] {", 'primary-hover')! : token(`:is(:root, .appearance-preview)[data-theme='${theme}'][data-mode='dark']`, 'primary-hover')!;
 
   it('light: white on its buttons, and its colour as text on the page', () => {
     expect(contrast(light('primary'), WHITE)).toBeGreaterThanOrEqual(4.5);

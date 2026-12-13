@@ -1,5 +1,8 @@
 import { Link, useSearchParams } from 'react-router';
 import { NotebookText } from 'lucide-react';
+import RecordPayment from '../customer_page/record_payment';
+import WhatsAppLink from '../../components/whatsapp_link';
+import useWorkplace from '../../hooks/useWorkplace';
 import EmptyState from '../../components/empty_state';
 import LoadFailed from '../../components/load_failed';
 import PageHeader from '../../components/page_header';
@@ -13,6 +16,7 @@ import withParam from '../../utils/with_param';
 
 /** The restaurant-wide list of customers with an outstanding khata balance. */
 export default function KhataPage() {
+  const restaurant = useWorkplace()?.restaurant.name;
   const { data, loading, error, get } = useGet<Customer[]>('/customers');
   const [params, setParams] = useSearchParams();
   const customers = (data ?? []).filter(customer => customer.khataBalance > 0);
@@ -54,9 +58,9 @@ export default function KhataPage() {
       {!loading && visible.length > 0 && (
         <ul aria-label="Customers with outstanding khata" className="divide-y divide-border overflow-hidden rounded-card bg-surface px-4 shadow-card">
           {visible.map(customer => (
-            <li key={customer._id}>
+            <li key={customer._id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
               <Link to={`/customers/${customer._id}?tab=khata`}
-                className="flex min-h-16 items-center gap-3 py-3 text-start -outline-offset-2 hover:bg-hover">
+                className="flex min-w-0 flex-auto basis-64 items-center gap-3 text-start -outline-offset-2 hover:bg-hover">
                 <span className="min-w-0 flex-1">
                   <strong className="block truncate text-sm text-ink">{customer.name}</strong>
                   <span className="block text-xs text-muted">{customer.phone}</span>
@@ -64,6 +68,10 @@ export default function KhataPage() {
                 <strong className="shrink-0 text-sm tabular-nums text-ink">{formatRs(customer.khataBalance)}</strong>
                 <span className="shrink-0 text-xs font-medium text-accent-text">View ledger</span>
               </Link>
+              <div className="ms-auto flex flex-wrap items-center justify-end gap-2">
+                <WhatsAppLink phone={customer.phone} message={`Hello ${customer.name}, your outstanding balance with ${restaurant ?? 'our restaurant'} is ${formatRs(customer.khataBalance)}. Please let us know when you can settle it. Thank you.`}>Remind</WhatsAppLink>
+                <RecordPayment customer={customer} />
+              </div>
             </li>
           ))}
         </ul>

@@ -6,7 +6,7 @@ import type FormStatus from '../../types/form_status';
 import getAxiosMessage from '../../utils/get_axios_message';
 
 
-export default function Form({ component, onSubmit, defaultValues, schema, ...props }: FormProps) {
+export default function Form({ component, onSubmit, onValidationError, defaultValues, schema, ...props }: FormProps) {
   const { register, handleSubmit, formState, reset, setError, setValue, watch, control } = useForm<FieldValues>({
     defaultValues,
     resolver: schema ? (zodResolver(schema) as Resolver<FieldValues>) : undefined,
@@ -49,7 +49,7 @@ export default function Form({ component, onSubmit, defaultValues, schema, ...pr
       setValue(submitter.name, submitter.value, { shouldDirty: true });
     }
 
-    return handleSubmit(submit)(event);
+    return handleSubmit(submit, onValidationError)(event);
   };
 
   return (

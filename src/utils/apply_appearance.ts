@@ -31,20 +31,24 @@ export function subscribeAppearance(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
+export function getAppearanceMode() {
+  return current.mode === 'system'
+    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+    : current.mode;
+}
+
 function paint() {
   const root = document.documentElement;
   root.dataset.theme = current.theme;
-  root.dataset.mode = current.mode === 'system'
-    ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-    : current.mode;
+  root.dataset.mode = getAppearanceMode();
   root.dataset.sidebar = current.sidebar;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.body).backgroundColor);
+  listeners.forEach(listener => listener());
 }
 
 function update(appearance: DeviceAppearance) {
   current = appearance;
   paint();
-  listeners.forEach(listener => listener());
 }
 
 export function setAppearance(change: Partial<DeviceAppearance>) {

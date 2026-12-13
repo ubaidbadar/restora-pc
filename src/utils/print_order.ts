@@ -3,6 +3,7 @@ import jakarta from './invoice/plus-jakarta-sans.woff2?inline';
 import jetbrains from './invoice/jetbrains-mono.woff2?inline';
 import { getBrowserPaperWidth, getReceiptLayout, type ReceiptLayout } from './browser_paper_width';
 import ORDER_TYPE_LABELS from '../constants/order_type_labels';
+import paymentBreakdown from './payment_breakdown';
 import PAYMENT_LABELS from '../constants/payment_labels';
 import useAuthStore from '../store/auth_store';
 import type Order from '../types/order';
@@ -12,6 +13,7 @@ import formatTime from './format_time';
 import lineDetails from './line_details';
 import toast from './toast';
 import invoiceVerification from './invoice_verification';
+import { buildKitchenPrintHtml } from './kitchen_print';
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
@@ -21,7 +23,6 @@ const typed = (text: string) => `<bdi>${escape(text)}</bdi>`;
 /** Amounts in the item table go without "Rs", so the columns stay narrow; the totals below carry it. */
 const amount = new Intl.NumberFormat('en-PK', { maximumFractionDigits: 0 });
 
-const line = (label: string, value: string) => `<div class="line"><span>${label}</span><span>${value}</span></div>`;
 
 // Imported as text so neither Tailwind nor any app stylesheet enters the document.
 const invoiceStyles = `
@@ -30,31 +31,7 @@ const invoiceStyles = `
   ${styles}
 `;
 
-const kitchenStyles = `
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-  body { overflow-wrap: anywhere; background: white; }
-  tr { break-inside: avoid; }
-  body { width: 72mm; margin: 0 auto; padding: 4mm 0 6mm; font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #000; font-variant-numeric: tabular-nums; }
-  p { margin: 0; }
-  .center { text-align: center; }
-  .name { font-size: 16px; font-weight: 700; }
-  .head p + p { margin-top: 0.25mm; }
-  .rule { margin: 3mm 0; border: 0; border-top: 1px dashed #000; }
-  .token { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; }
-  .token b { font-size: 22px; }
-  .line { display: flex; align-items: baseline; justify-content: space-between; gap: 3mm; margin-top: 0.5mm; }
-  .line span:first-child { color: #000; }
-  .line span:last-child { text-align: right; }
-  table { width: 100%; border-collapse: collapse; }
-  th { padding-bottom: 1mm; border-bottom: 1px solid #000; font-size: 11px; font-weight: 700; text-align: left; text-transform: uppercase; letter-spacing: 0.04em; }
-  td { padding: 1.5mm 0 0; vertical-align: top; }
-  small { display: block; color: #000; font-size: 11px; }
-  .note { font-style: italic; }
-  .kitchen td { padding-top: 2mm; font-size: 15px; }
-  .kitchen small { font-size: 13px; color: #000; }
-  .kitchen .qty { width: 10mm; font-weight: 700; }
-`;
+
 
 export interface ReceiptHeader {
   layout?: ReceiptLayout;
@@ -72,6 +49,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
   const professional = kind === 'receipt' && (override?.layout ?? getReceiptLayout()) === 'professional';
   const workplace = useAuthStore.getState().me?.workplace;
   const settings = workplace?.settings;
+  if (kind === 'kitchen') return buildKitchenPrintHtml(order, width, settings?.kitchen?.layout ?? 'standard');
   const branch = workplace?.branch;
   const receipt = settings?.receipt ?? {};
   const isReceipt = kind === 'receipt';
@@ -114,7 +92,6 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
     const name = typed(item.name)
       + (description ? '<small>' + typed(description) + '</small>' : '')
       + (item.note ? '<small class="note">“' + typed(item.note) + '”</small>' : '');
-    if (!isReceipt) return `<tr><td class="qty">${escape(String(item.qty))}×</td><td>${name}</td></tr>`;
     return `<tr>
       <td class="item-name">${name}</td>
       <td class="item-qty mono">${escape(String(item.qty))}</td>
@@ -125,16 +102,6 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
 
   const documentHtml = (classes: string, css: string, content: string) =>
     `<!doctype html><html><head><meta charset="utf-8"><title>Order ${token}</title><style>${css}</style></head><body class="${classes}">${content}</body></html>`;
-
-  if (!isReceipt) {
-    const details = detailEntries.map(([label, value]) => line(label, typed(value))).join('');
-    const narrow = width === 32 ? 'body { width: 48mm; font-size: 12px; }' : '';
-    return documentHtml('kitchen', kitchenStyles + narrow, `
-      <div class="head center"><p class="name">KITCHEN</p></div><hr class="rule">
-      <div class="token"><b>${token}</b><span>${typed(where)}</span></div>
-      ${line('Date', typed(date + ', ' + time))}${details}<hr class="rule">
-      <table><thead><tr><th class="qty">Qty</th><th>Item</th></tr></thead><tbody>${rows}</tbody></table>`);
-  }
 
   const { logo, restaurant, phone, footer, showVerificationQr } = receiptHeader;
   const source = logo?.startsWith('/uploads/') ? 'https://restora.live' + logo : logo;
@@ -158,12 +125,12 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
     professional ? meta(label, typed(value), index % 2 === 1, false) : pair(label, typed(value))).join('');
 
   const stamp = order.paymentStatus === 'paid' && !order.paymentPendingSync && !order.pendingSync && order.status !== 'cancelled' && !order.cancellation
-    ? '<div class="paid-stamp-overlay" aria-hidden="true"><span class="paid-stamp-title">PAID</span>' + (order.paymentMethod ? '<span class="paid-stamp-method">' + escape((order.paymentMethod === 'bank' ? 'Bank' : PAYMENT_LABELS[order.paymentMethod]).toUpperCase()) + '</span>' : '') + '</div>'
+    ? '<div class="paid-stamp-overlay" aria-hidden="true"><span class="paid-stamp-title">PAID</span>' + (order.paymentMethod ? '<span class="paid-stamp-method">' + escape((order.payments?.length ? 'Split' : order.paymentMethod === 'bank' ? 'Bank' : PAYMENT_LABELS[order.paymentMethod]).toUpperCase()) + '</span>' : '') + '</div>'
     : '';
   const receiptStatus = order.status === 'cancelled' || order.cancellation ? 'CANCELLED'
     : order.paymentPendingSync ? 'PAYMENT AWAITING SYNC'
     : order.pendingSync && order.paymentStatus === 'paid' ? 'ORDER AWAITING SYNC'
-    : order.paymentStatus === 'khata' ? 'ON ACCOUNT (KHATA)' : '';
+    : order.paymentStatus === 'khata' ? order.payments?.length ? 'PART PAID' : 'ON ACCOUNT (KHATA)' : '';
   const summary = (label: string, value: string) =>
     `<div class="summary-row"><span class="summary-label">${label}</span><span class="summary-value mono">${value}</span></div>`;
   const totalsRows = [
@@ -191,6 +158,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
       <section class="totals-section" aria-label="Payment summary">
         ${totalsRows}
         <div class="total-row"><span class="total-label">TOTAL</span><span class="total-value mono">${formatRs(order.total)}</span></div>
+        ${order.status !== 'cancelled' ? paymentBreakdown(order.payments).map(part => summary(escape(part.label), part.value)).join('') : ''}
         ${stamp}${receiptStatus ? `<p class="status">${receiptStatus}</p>` : ''}
       </section>
       ${showVerificationQr === true ? invoiceVerification(order) : ''}

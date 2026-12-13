@@ -11,7 +11,7 @@ export default function ActivityCard() {
   const { data: items = [], loading } = useGet<AuditEntry[]>('/audit');
 
   return (
-    <SectionCard title="Activity" description="Every change to staff, roles, branches, terminals and ownership, and who made it." flush>
+    <SectionCard title="Activity" description="Recent changes to orders, bookings, customers and settings." flush>
       {loading && <SkeletonList rows={6} variant="lines" />}
       {!loading && !items.length && (
         <div className="p-5">
