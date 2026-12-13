@@ -9,11 +9,11 @@ interface SaveBarProps {
   discard?: () => void;
 }
 
-/** Forms with a discard action share one sticky bar across all panels. */
+/** Shared actions for the enclosing SectionCard footer. */
 export default function SaveBar({ control, loading, error, discard }: SaveBarProps) {
   const { isDirty } = useFormState({ control });
 
-  const actions = (
+  return (
     <>
       {error ? <p role="alert" className="me-auto text-sm text-danger-700 max-sm:basis-full">{error}</p> : isDirty && (
         <p role="status" className="me-auto text-sm font-medium text-warning-800 max-sm:basis-full">
@@ -28,9 +28,4 @@ export default function SaveBar({ control, loading, error, discard }: SaveBarPro
     </>
   );
 
-  return discard ? (
-    <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-3 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-canvas py-3 lg:bottom-0">
-      {actions}
-    </footer>
-  ) : actions;
 }

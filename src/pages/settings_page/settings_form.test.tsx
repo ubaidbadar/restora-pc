@@ -21,6 +21,7 @@ it('previews restaurant and invoice edits and keeps them available after a faile
   expect(screen.getByRole('button', { name: 'Print sample' }).getAttribute('type')).toBe('button');
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save changes' }).disabled).toBe(true);
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Discard' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Save changes' }).closest('section')?.contains(screen.getByRole('heading', { name: 'Restaurant details' }))).toBe(true);
   fireEvent.change(screen.getByRole('textbox', { name: 'Restaurant name' }), { target: { value: 'Updated Grill' } });
   fireEvent.change(screen.getByLabelText('Closing line'), { target: { value: 'Visit again' } });
   panel('Invoice');
@@ -138,4 +139,29 @@ it('uses the desktop dropdown and saves device defaults without a settings reque
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(localStorage.getItem('restora-receipt-layout')).toBe('professional'));
   expect(api.patch).not.toHaveBeenCalled();
+});
+
+it('supports separate desktop invoice settings without saving restaurant or kitchen fields', async () => {
+  const settings = { ...sampleMe().workplace!.settings, restaurantName: 'Test Grill' };
+  vi.mocked(api.patch).mockResolvedValue({ data: settings });
+  render(<SettingsForm section="invoices" settings={settings} onSaved={vi.fn()} separateInvoices />);
+  expect(screen.queryByRole('textbox', { name: 'Restaurant name' })).toBeNull();
+  expect(screen.queryByRole('combobox', { name: 'Print preview type' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Closing line'), { target: { value: 'See you again' } });
+  panel('Invoice');
+  fireEvent.click(screen.getByRole('switch', { name: 'Invoice verification QR' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/settings', { receipt: { footer: 'See you again', showVerificationQr: true } }));
+});
+
+it('keeps desktop restaurant details and kitchen settings separate from invoices', async () => {
+  const settings = { ...sampleMe().workplace!.settings, restaurantName: 'Test Grill' };
+  vi.mocked(api.patch).mockResolvedValue({ data: settings });
+  render(<SettingsForm section="restaurant" settings={settings} onSaved={vi.fn()} separateInvoices />);
+  expect(screen.queryByLabelText('Closing line')).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Invoice' })).toBeNull();
+  panel('Kitchen');
+  fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/settings', { kitchen: { layout: 'lite' } }));
 });

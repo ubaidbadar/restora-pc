@@ -16,7 +16,6 @@ const files = [
   'pages/settings_page/restaurant_fields.tsx',
   'pages/settings_page/save_bar.tsx',
   'pages/settings_page/owner/owner_zone.tsx',
-  'pages/settings_page/settings_section.tsx',
   'pages/settings_page/settings_form.tsx',
   'pages/settings_page/settings_form.test.tsx',
   'ui/tabs.tsx',

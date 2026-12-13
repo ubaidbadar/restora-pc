@@ -13,22 +13,27 @@ import ReceiptPreview, { previewOptions, usePreviewOptions, type PreviewKind } f
 import RestaurantFields from './restaurant_fields';
 import SaveBar from './save_bar';
 
+const printPreferencesSchema = z.object({ paper: z.enum(['58', '80']), layout: z.enum(['light', 'professional']) });
 const schemas = {
-  restaurant: settingsSchema.pick({ restaurantName: true, logo: true, receipt: true, kitchen: true }).extend({
-    printPreferences: z.object({ paper: z.enum(['58', '80']), layout: z.enum(['light', 'professional']) }),
-  }),
+  restaurant: settingsSchema.pick({ restaurantName: true, logo: true, receipt: true, kitchen: true }).extend({ printPreferences: printPreferencesSchema }),
+  restaurantOnly: settingsSchema.pick({ restaurantName: true, logo: true, kitchen: true }),
+  invoices: settingsSchema.pick({ receipt: true }).extend({ printPreferences: printPreferencesSchema }),
   tax: settingsSchema.pick({ taxByPaymentMethod: true }),
 };
-export type SettingsSectionName = keyof typeof schemas;
+export type SettingsSectionName = 'restaurant' | 'invoices' | 'tax';
 
 interface SettingsFormProps {
   settings: Settings;
   section: SettingsSectionName;
   onSaved: (settings: Settings) => void;
+  separateInvoices?: boolean;
 }
 
-export default function SettingsForm({ settings, section, onSaved }: SettingsFormProps) {
-  const preview = usePreviewOptions();
+export default function SettingsForm({ settings, section, onSaved, separateInvoices = false }: SettingsFormProps) {
+  const invoiceOnly = section === 'invoices';
+  const restaurantOnly = section === 'restaurant' && separateInvoices;
+  const fixedKind = invoiceOnly ? 'invoice' : restaurantOnly ? 'kitchen' : undefined;
+  const preview = usePreviewOptions(fixedKind);
   const [details, setDetails] = useState(true);
   const [revision, setRevision] = useState(0);
   const panels = useRef<HTMLDivElement>(null);
@@ -46,33 +51,33 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
   return (
     <Form
       key={`${settings.updatedAt}-${revision}`}
-      onValidationError={section === 'restaurant' ? () => showPanel('details') : undefined}
-      schema={schemas[section]}
+      onValidationError={section !== 'tax' ? () => showPanel('details') : undefined}
+      schema={schemas[restaurantOnly ? 'restaurantOnly' : section]}
       defaultValues={{ ...settings, receipt: receiptDefaults, kitchen: kitchenDefaults, printPreferences }}
       noValidate
       onSubmit={async ({ data, onSuccess, onError }) => {
         let changes = data;
-        if (section === 'restaurant') {
-          const receipt = Object.fromEntries(
+        if (section !== 'tax') {
+          const receipt = restaurantOnly ? {} : Object.fromEntries(
             (Object.keys(receiptDefaults) as (keyof typeof receiptDefaults)[])
               .filter((key) => data.receipt?.[key] !== receiptDefaults[key])
               .map((key) => [key, data.receipt?.[key]]),
           );
-          const kitchen = Object.fromEntries(
+          const kitchen = invoiceOnly ? {} : Object.fromEntries(
             (Object.keys(kitchenDefaults) as (keyof typeof kitchenDefaults)[])
               .filter((key) => data.kitchen?.[key] !== kitchenDefaults[key])
               .map((key) => [key, data.kitchen?.[key]]),
           );
           changes = {
-            ...(data.restaurantName !== settings.restaurantName && { restaurantName: data.restaurantName }),
-            ...(data.logo !== settings.logo && { logo: data.logo ?? null }),
+            ...(!invoiceOnly && data.restaurantName !== settings.restaurantName && { restaurantName: data.restaurantName }),
+            ...(!invoiceOnly && data.logo !== settings.logo && { logo: data.logo ?? null }),
             ...(Object.keys(receipt).length > 0 && { receipt }),
             ...(Object.keys(kitchen).length > 0 && { kitchen }),
           };
         }
         try {
           const res = Object.keys(changes).length ? await api.patch('/settings', changes) : undefined;
-          if (section === 'restaurant') {
+          if (section !== 'tax' && !restaurantOnly) {
             if (data.printPreferences.paper !== printPreferences.paper) setBrowserPaperWidth(data.printPreferences.paper);
             if (data.printPreferences.layout !== printPreferences.layout) setReceiptLayout(data.printPreferences.layout);
           }
@@ -101,19 +106,19 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
             <div className="sticky top-0 z-20 bg-canvas py-2 lg:@min-[44rem]/restaurant:hidden">
               <Tabs<'details' | PreviewKind> name="restaurant-panel" label="Restaurant settings" fill wrap equal
                 className="[&_label]:min-h-control [&_label]:px-1" value={details ? 'details' : preview.kind}
-                options={[{ value: 'details', label: 'Details' }, ...previewOptions]} onChange={showPanel} />
+                options={[{ value: 'details', label: 'Details' }, ...previewOptions.filter(option => !fixedKind || option.value === fixedKind)]} onChange={showPanel} />
             </div>
-            <div inert={props.loading} className="grid min-w-0 items-start gap-4 lg:gap-6 lg:@min-[44rem]/restaurant:grid-cols-[minmax(0,1fr)_min(46%,26rem)]">
-              <div className={`min-w-0 lg:@min-[44rem]/restaurant:block ${details ? '' : 'hidden'}`}>
-                <SectionCard wide compactHeader className="lg:@min-[44rem]/restaurant:[&>header]:min-h-18" title="Restaurant details">
-                  <RestaurantFields {...props} />
-                </SectionCard>
+            <SectionCard wide flush compactHeader title={invoiceOnly ? 'Invoice settings' : 'Restaurant details'}
+              footer={<SaveBar control={props.control} loading={props.loading} error={props.error} discard={() => setRevision(n => n + 1)} />}>
+              <div inert={props.loading} className="grid min-w-0 lg:@min-[44rem]/restaurant:grid-cols-[minmax(0,1fr)_min(46%,26rem)]">
+                <div className={`min-w-0 px-5 py-5 sm:px-6 lg:@min-[44rem]/restaurant:block ${details ? '' : 'hidden'}`}>
+                  <RestaurantFields {...props} mode={invoiceOnly ? 'invoice' : restaurantOnly ? 'restaurant' : 'all'} />
+                </div>
+                <div className={`min-w-0 lg:@min-[44rem]/restaurant:block lg:@min-[44rem]/restaurant:border-s lg:@min-[44rem]/restaurant:border-border ${details ? 'hidden' : ''}`}>
+                  <ReceiptPreview control={props.control} options={preview} fixedKind={fixedKind} embedded />
+                </div>
               </div>
-              <div className={`min-w-0 lg:@min-[44rem]/restaurant:block ${details ? 'hidden' : ''}`}>
-                <ReceiptPreview control={props.control} options={preview} />
-              </div>
-            </div>
-            <SaveBar control={props.control} loading={props.loading} error={props.error} discard={() => setRevision(n => n + 1)} />
+            </SectionCard>
           </div>
         );
       }}
