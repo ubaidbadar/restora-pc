@@ -13,5 +13,5 @@ interface SettingsSectionProps {
  */
 export default function SettingsSection({ section }: SettingsSectionProps) {
   const { settings, restaurant } = useWorkplace()!;
-  return <SettingsForm key={`${restaurant._id}-${section}`} settings={{ ...settings, restaurantName: restaurant.name, logo: restaurant.logo }} section={section} onSaved={useAuthStore.getState().setSettings} />;
+  return <SettingsForm key={`${restaurant._id}-${section}`} settings={{ ...settings, restaurantName: restaurant.name, logo: restaurant.logo }} section={section} separateInvoices onSaved={useAuthStore.getState().setSettings} />;
 }

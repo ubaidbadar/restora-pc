@@ -53,8 +53,8 @@ export const previewOptions = [
 ];
 
 // Sample choices outlive form resets. Saved print preferences are form fields.
-export function usePreviewOptions() {
-  const [kind, setKind] = useState<PreviewKind>('invoice');
+export function usePreviewOptions(initialKind: PreviewKind = 'invoice') {
+  const [kind, setKind] = useState<PreviewKind>(initialKind);
   const [kitchenPaper, setKitchenPaper] = useState<BrowserPaperWidth>('80');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [ticket, setTicket] = useState<TicketSample>('new');
@@ -65,9 +65,11 @@ export function usePreviewOptions() {
 interface PreviewProps {
   control: Control<FieldValues>;
   options: ReturnType<typeof usePreviewOptions>;
+  fixedKind?: PreviewKind;
+  embedded?: boolean;
 }
 
-export default function ReceiptPreview({ control, options }: PreviewProps) {
+export default function ReceiptPreview({ control, options, fixedKind, embedded = false }: PreviewProps) {
   const { kind, setKind, paymentMethod, setPaymentMethod, ticket, setTicket, openedAt } = options;
   const [printing, setPrinting] = useState(false);
   const kitchen = kind === 'kitchen';
@@ -105,13 +107,13 @@ export default function ReceiptPreview({ control, options }: PreviewProps) {
   useReceiptShortcut(printSample);
 
   return (
-    <section aria-label={title} className="@container/preview min-w-0 rounded-card bg-surface shadow-card">
+    <section aria-label={title} className={`@container/preview min-w-0 bg-surface ${embedded ? '' : 'rounded-card shadow-card'}`}>
       <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 lg:@min-[44rem]/restaurant:min-h-18 @min-[23rem]/preview:px-5">
-        <h2 className="text-heading text-ink lg:@min-[44rem]/restaurant:sr-only">{title}</h2>
-        <div className="hidden w-fit min-w-0 max-w-full lg:@min-[44rem]/restaurant:block">
+        <h2 className={`text-heading text-ink ${fixedKind ? '' : 'lg:@min-[44rem]/restaurant:sr-only'}`}>{title}</h2>
+        {!fixedKind && <div className="hidden w-fit min-w-0 max-w-full lg:@min-[44rem]/restaurant:block">
           <Select variant="plain" aria-label="Print preview type" value={kind} options={previewOptions}
             onChange={event => setKind(event.target.value as PreviewKind)} />
-        </div>
+        </div>}
         <Button type="button" variant="secondary" icon={Printer} title="Print sample"
           className="shrink-0 @max-[23rem]/preview:size-control @max-[23rem]/preview:px-0!"
           disabled={printing} aria-busy={printing} onClick={printSample}>
@@ -146,8 +148,8 @@ export default function ReceiptPreview({ control, options }: PreviewProps) {
         {!kitchen && <Toggle label="Invoice verification QR" checked={!!showVerificationQr}
           onChange={event => setShowVerificationQr(event.target.checked)} />}
       </div>
-      <div className="rounded-b-card bg-sunken p-3 @min-[23rem]/preview:p-4">
-        <div className="mx-auto w-full max-w-[80mm] overflow-hidden rounded-small bg-surface shadow-card">
+      <div className={`bg-sunken p-3 @min-[23rem]/preview:p-4 ${embedded ? '' : 'rounded-b-card'}`}>
+        <div className="mx-auto w-full max-w-lg overflow-hidden rounded-small bg-surface shadow-card">
           <PrintPreviewFrame html={html} paper={paper} title={kitchen ? title : 'Receipt preview'} />
         </div>
       </div>
