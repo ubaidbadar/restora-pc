@@ -60,7 +60,6 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
         </SectionCard>
       ) : (
         <SectionCard
-          wide
           title="Restaurant details"
           description="Manage the name and logo shown across Restora and on customer invoices."
           footer={<SaveBar control={props.control} loading={props.loading} error={props.error} />}
