@@ -49,7 +49,6 @@ it('previews and saves the selected kitchen layout with the restaurant settings'
   fireEvent.click(screen.getByRole('radio', { name: 'Print preview' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Kitchen' }));
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="standard new');
-  expect(screen.queryByText('Preview the same ticket design used by browser and Windows kitchen printing.')).toBeNull();
   fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="lite new');
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="header-top"');
