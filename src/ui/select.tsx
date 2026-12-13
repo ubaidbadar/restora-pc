@@ -10,7 +10,6 @@ interface SelectOption {
 
 interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   options: SelectOption[];
-  variant?: 'default' | 'plain';
   label?: string;
   error?: string;
   placeholder?: string;
@@ -19,7 +18,6 @@ interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 export default function Select({
   className = '',
-  variant = 'default',
   label,
   error,
   options,
@@ -33,7 +31,7 @@ export default function Select({
         <select
           aria-invalid={!!error}
           aria-required={props.required}
-          className={`${variant === 'plain' ? 'w-auto min-h-control appearance-none bg-transparent pe-6 text-heading text-ink outline-hidden focus-visible:outline-2 focus-visible:outline-focus cursor-pointer' : `${formInputBaseClasses} flex-1 py-2 pe-10 appearance-none cursor-pointer`} ${className}`}
+          className={`${formInputBaseClasses} flex-1 py-2 pe-10 appearance-none cursor-pointer ${className}`}
           {...props}
         >
           {placeholder && (
@@ -50,7 +48,7 @@ export default function Select({
         <ChevronDown
           size={18}
           aria-hidden="true"
-          className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted ${variant === 'plain' ? 'inset-e-0' : 'inset-e-3'}`}
+          className="pointer-events-none absolute top-1/2 inset-e-3 -translate-y-1/2 text-muted"
         />
       </span>
     </FieldShell>

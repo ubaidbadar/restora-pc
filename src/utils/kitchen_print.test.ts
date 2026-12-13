@@ -77,14 +77,6 @@ describe('centralized kitchen slip renderer', () => {
     expect(doc.body.textContent).toContain('Updated');
     expect(doc.querySelector('.diff-tag--add')?.textContent).toBe('Add');
     expect(doc.querySelector('.diff-tag--mod')?.textContent).toBe('2→3');
-    for (const layout of ['standard', 'lite'] as const) {
-      for (const width of [32, 48] as const) {
-        const badge = parse(buildKitchenPrintHtml(updated, width, layout)).querySelector('.diff-tag--mod');
-        expect(badge?.children[0]?.textContent).toBe('2');
-        expect(badge?.children[1]?.getAttribute('viewBox')).toBe('0 0 12 12');
-        expect(badge?.children[2]?.textContent).toBe('3');
-      }
-    }
     expect(doc.querySelector('.diff-tag--void')?.textContent).toBe('Cancel');
     expect(doc.body.textContent).toContain('Already sent');
     expect(doc.querySelectorAll('.items-table tbody tr')).toHaveLength(4);

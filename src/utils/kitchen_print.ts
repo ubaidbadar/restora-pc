@@ -81,7 +81,7 @@ function rowHtml(row: KitchenRow, event: TicketEvent) {
   const badge = state === 'add'
     ? '<span class="diff-tag diff-tag--add">Add</span>'
     : state === 'modify'
-      ? '<span class="diff-tag diff-tag--mod mono"><span>' + row.previousQty + '</span><svg class="qty-arrow" viewBox="0 0 12 12" aria-hidden="true"><title>→</title><path d="M1.5 6h9M7 2.5 10.5 6 7 9.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>' + item.qty + '</span></span>'
+      ? '<span class="diff-tag diff-tag--mod mono">' + row.previousQty + '→' + item.qty + '</span>'
       : state === 'cancel' && event !== 'cancelled'
         ? '<span class="diff-tag diff-tag--void">Cancel</span>'
         : '';
@@ -190,8 +190,7 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
     '.item-note{font-style:italic}',
     '.diff-tag{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;padding:3px;border:1.5px solid #111;border-radius:3px;font-size:8px;font-weight:800;line-height:1;letter-spacing:.03em;text-transform:uppercase}',
     '.diff-tag--add{background:#111;color:#fff;border-color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
-    '.diff-tag--mod{background:#fff;color:#111;gap:.25em;letter-spacing:0;white-space:nowrap}',
-    '.qty-arrow{display:block;width:1em;height:1em;flex:none}',
+    '.diff-tag--mod{background:#fff;color:#111}',
     '.diff-tag--void{background:#fff;border-style:dashed;border-color:#666;color:#555}',
     '.is-void .item-qty,.is-void .item-name,.is-void .item-mod,.is-void .item-note{text-decoration:line-through;color:#666}',
     '.is-unchanged .item-qty,.is-unchanged .item-name,.is-unchanged .item-mod{color:#555}',
