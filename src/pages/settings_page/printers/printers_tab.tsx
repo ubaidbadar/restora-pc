@@ -1,6 +1,7 @@
 import { useEffect, useState, useEffectEvent } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Pencil, RefreshCw } from 'lucide-react';
 import Button from '../../../ui/button';
+import IconButton from '../../../ui/icon_button';
 import Badge from '../../../ui/badge';
 import SectionCard from '../../../components/section_card';
 import FormDrawer from '../../../components/form_drawer';
@@ -98,7 +99,7 @@ function NativePrinters({ scope }: { scope: string }) {
                   toast.success('Printing preferences saved');
                 }}
                 fields={props => <PrinterFields categories={categories} {...props} />}
-                component={({ open }) => <Button size="sm" variant="outline" onClick={open}>Configure</Button>} />}
+                component={({ open }) => <IconButton icon={Pencil} aria-label={`Edit ${printer.name}`} onClick={open} />} />}
             </li>
           );
         })}

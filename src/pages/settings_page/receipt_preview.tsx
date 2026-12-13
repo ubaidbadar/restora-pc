@@ -135,30 +135,31 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
       title="Invoice preview"
       flush
       wide
-      className="@container/receipt [&>header]:hidden @min-[44rem]/restaurant:[&>header]:flex"
+      compactHeader
+      className="@container/receipt"
+      action={
+        <Button
+          type="button" variant="secondary" icon={Printer}
+          className="@max-[22rem]/receipt:size-control @max-[22rem]/receipt:px-0!"
+          disabled={printing} aria-busy={printing} onClick={printSample}
+        >
+          <span className="@max-[22rem]/receipt:sr-only">{printing ? 'Printing…' : 'Print sample'}</span>
+        </Button>
+      }
     >
       <div className="grid gap-3 border-b border-border p-3 @min-[23rem]/receipt:p-4">
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-          <Select aria-label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
-            options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))} />
-          <Button
-            type="button" variant="secondary" icon={Printer}
-            className="@max-[22rem]/receipt:size-control @max-[22rem]/receipt:px-0!"
-            disabled={printing} aria-busy={printing} onClick={printSample}
-          >
-            <span className="@max-[22rem]/receipt:sr-only">{printing ? 'Printing…' : 'Print sample'}</span>
-          </Button>
-        </div>
-        <div className="flex flex-wrap gap-2 [&_label]:px-1.5 [&_label]:text-[0.8125rem] @min-[22rem]/receipt:[&_label]:px-2 @min-[22rem]/receipt:[&_label]:text-sm">
+        <Select aria-label="Sample payment" value={paymentMethod} onChange={event => setPaymentMethod(event.target.value as PaymentMethod)}
+          options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))} />
+        <div className="grid gap-2 @min-[24rem]/receipt:grid-cols-2 [&_label]:px-1.5 [&_label]:text-[0.8125rem] @min-[22rem]/receipt:[&_label]:px-2 @min-[22rem]/receipt:[&_label]:text-sm">
           <Tabs<BrowserPaperWidth>
-            name="preview-paper" label="Paper width" fill wrap className="grow"
+            name="preview-paper" label="Paper width" fill wrap equal
             value={paper} options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
             onChange={width => {
               try { setBrowserPaperWidth(width); setPaper(width); } catch { toast.error('Could not save paper width.'); }
             }}
           />
           <Tabs<ReceiptLayout>
-            name="preview-style" label="Receipt style" fill wrap className="grow"
+            name="preview-style" label="Receipt style" fill wrap equal
             value={layout} options={[{ value: 'light', label: 'Light' }, { value: 'professional', label: 'Professional' }]}
             onChange={style => {
               try { setReceiptLayout(style); setLayout(style); } catch { toast.error('Could not save receipt style.'); }

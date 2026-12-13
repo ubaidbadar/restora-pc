@@ -1,6 +1,5 @@
 import can from '@shared/can';
 import { Navigate, useParams, useSearchParams } from 'react-router';
-import BackButton from '../../components/back_button';
 import PageHeader from '../../components/page_header';
 import useBreakpoint from '../../hooks/useBreakpoint';
 import useWorkplace from '../../hooks/useWorkplace';
@@ -37,8 +36,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      {!lg && <BackButton to="/settings" label="Settings" className="mb-2" />}
-      <PageHeader title={lg ? 'Settings' : section.label} />
+      <PageHeader title={lg ? 'Settings' : section.label} backTo={lg ? undefined : '/settings'} backLabel="Back to settings" />
       <div className="flex gap-6">
         {lg && <SettingsNav sections={sections} />}
         <div className="min-w-0 flex-1">{section.content}</div>

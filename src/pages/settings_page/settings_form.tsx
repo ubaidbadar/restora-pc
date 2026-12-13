@@ -58,12 +58,11 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
           .catch(onError);
       }}
       component={(props) => {
-        const footer = <SaveBar control={props.control} loading={props.loading} requireChanges={section === 'restaurant'} />;
         const error = props.error && <p role="alert" className="mt-4 text-sm text-danger-700">{props.error}</p>;
 
         if (section === 'tax') {
           return (
-            <SectionCard title="Tax by payment method" description="The percentage added to an order, picked by how the customer pays. Check these with your accountant." footer={footer}>
+            <SectionCard title="Tax by payment method" description="The percentage added to an order, picked by how the customer pays. Check these with your accountant." footer={<SaveBar control={props.control} loading={props.loading} />}>
               <TaxFields register={props.register} errors={props.errors} />
               {error}
             </SectionCard>
@@ -74,7 +73,7 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
           <div ref={panels} className="@container/restaurant">
             <div className="sticky top-0 z-20 bg-canvas py-2 @min-[44rem]/restaurant:hidden">
               <Tabs<'details' | 'preview'>
-                name="restaurant-panel" label="Restaurant settings" value={panel} fill wrap
+                name="restaurant-panel" label="Restaurant settings" value={panel} fill wrap equal
                 options={[{ value: 'details', label: 'Details' }, { value: 'preview', label: 'Invoice preview' }]}
                 onChange={next => {
                   setPanel(next);
@@ -85,7 +84,8 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
               />
             </div>
             <div className="grid items-start gap-6 @min-[44rem]/restaurant:grid-cols-[minmax(0,1fr)_min(46%,26rem)]">
-              <SectionCard className={`min-w-0 @min-[44rem]/restaurant:block ${panel === 'details' ? '' : 'hidden'}`} wide title="Restaurant details" footer={footer}>
+              <SectionCard className={`min-w-0 @min-[44rem]/restaurant:block ${panel === 'details' ? '' : 'hidden'}`} wide compactHeader title="Restaurant details"
+                action={<SaveBar control={props.control} loading={props.loading} requireChanges compact />}>
                 <RestaurantFields {...props} />
                 {error}
               </SectionCard>
