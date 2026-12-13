@@ -32,6 +32,8 @@ describe('receipt preview', () => {
     const preview = screen.getByTitle('Receipt preview').getAttribute('srcdoc');
     expect(preview).toContain('class="professional"');
     expect(preview).toContain('text-size-adjust: 100%');
+    const previewFrame = screen.getByTitle('Receipt preview') as HTMLIFrameElement;
+    expect(previewFrame.contentDocument?.documentElement.style.overflow).toBe('hidden');
     expect(rollHeightMm(96)).toBe(27.4);
     expect(rollHeightMm(96.1)).toBe(27.5);
     const shortcut = () => fireEvent.keyDown(window, { key: 'p', ctrlKey: true });
