@@ -1,9 +1,9 @@
 {
   "repository": "ubaidbadar/restora-web",
-  "commit": "22204226006370f9b363a6c990b96b850f575c7f",
+  "commit": "a8bde1b39d22d8fdf30d0377e6aca791ba8307ea",
   "hashes": {
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
-    "pages/settings_page/index.tsx": "9f501cebcfaf185c4ad00590f658dfc1449f26535dda7301c01058577768e4d7",
+    "pages/settings_page/index.tsx": "506fcb73f855f4f58dd130c905d2fd347ed6a0627363f09900915c7c9c09b08f",
     "pages/settings_page/invoice_fields.tsx": "d541e366621c5b5af476e24fbc0b8ca3db8c37392fd83c6457da37b531493f06",
     "pages/settings_page/invoice_settings_form.tsx": "bf983062c2884aa7816df80e8ba347d7c430fc565a9a0ad9bddb8339b7229816",
     "pages/settings_page/invoice_settings_form.test.tsx": "260f5bfc776a333fa47f4d1faf68eba331269fb54d1a4a3266b5c966e7234092",

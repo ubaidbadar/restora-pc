@@ -1,5 +1,5 @@
 import can from '@shared/can';
-import { Navigate, useParams, useSearchParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 import PageHeader from '../../components/page_header';
 import useBreakpoint from '../../hooks/useBreakpoint';
 import useWorkplace from '../../hooks/useWorkplace';
@@ -15,13 +15,11 @@ export default function SettingsPage() {
   const workplace = useWorkplace();
   const { lg } = useBreakpoint();
   const { section: picked } = useParams();
-  const tab = useSearchParams()[0].get('tab');
   const sections = SETTINGS_SECTIONS.filter((section) => !section.permission || can(workplace, section.permission));
   const section = sections.find((candidate) => candidate.value === picked);
 
-  // Old links (?tab=staff) and bookmarks; Tables moved to their own page.
-  if ((tab || picked) === 'invoices') return <Navigate to="/settings/restaurant" replace />;
-  if (tab) return <Navigate to={tab === 'tables' ? '/tables' : `/settings/${tab}`} replace />;
+  // Keep the old invoice route pointing to the combined Restaurant settings page.
+  if (picked === 'invoices') return <Navigate to="/settings/restaurant" replace />;
   // A section they may not open, or a desktop on /settings: the first one they may.
   if ((picked && !section) || (!picked && lg)) return <Navigate to={`/settings/${sections[0]!.value}`} replace />;
 
