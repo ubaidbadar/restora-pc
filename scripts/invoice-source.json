@@ -1,6 +1,6 @@
 {
   "repository": "ubaidbadar/restora-web",
-  "commit": "fcd849aaceb6c7956ba82fd6bbefd161bf46a1a7",
+  "commit": "8284be374c61e7de779df050352463640a9f595a",
   "hashes": {
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
     "pages/settings_page/receipt_preview.tsx": "e31545887041f2d22de5e29d594bc25536d70497df0245cf54fbefd5bd7293ba",
@@ -10,7 +10,7 @@
     "pages/settings_page/save_bar.tsx": "1660301cf3736951d24426caf32fe2a6e9e907e8e13fda777bf10abb19e7d637",
     "pages/settings_page/settings_section.tsx": "d94a80637ad5ed5da18c34af5bb95b9fe7236e3a24eeddf0d4ba80cd503fea0b",
     "pages/settings_page/settings_form.tsx": "ca0fc28cc31a7fc2ea1fd531f1bbaa37bee827490fc97258604d28cf5a6ede35",
-    "pages/settings_page/settings_form.test.tsx": "16127327c5964a62ba73d1ad2299753cc8821c060cc4725cec52d22815e6d24b",
+    "pages/settings_page/settings_form.test.tsx": "13275931504808c195fd260cf5d1332340a615c212d4dac1c5410c0a2c4ec428",
     "ui/tabs.tsx": "dc4791faa5e578c27c6a8a368a69da8337ecffa2ddae2cebbc15812a04c1ac3f",
     "utils/browser_paper_width.ts": "e58104b304c61261243e9003968ad35c73fbf222ce749e744dab9cd3934485c3",
     "utils/print_order.ts": "415af7abb1c67ccbcbd83ebab3813be9960af69637b8d99aaf157f670715f0f0",
