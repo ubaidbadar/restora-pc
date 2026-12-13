@@ -7,7 +7,7 @@ import type Printer from '../types/printer';
 import { desktopPrintScope, loadPrinterAssignments, listWindowsPrinters } from './desktop_print_connection';
 import { invoke } from '@tauri-apps/api/core';
 import receiptLogo from './receipt_logo';
-import { prepareReceiptDocument } from './receipt_document';
+import { prepareKitchenDocument, prepareReceiptDocument } from './receipt_document';
 import type { ReceiptHeader } from './print_order';
 
 /**
@@ -72,14 +72,18 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           continue;
         }
         const width = await printerWidth(name, options?.width ?? printer?.width);
-        const receiptDocument = kind === 'receipt' ? await prepareReceiptDocument(order, width, header, logoData) : undefined;
+        const printableOrder = { ...order, items };
+        const kitchenLayout = workplace?.settings.kitchen?.layout ?? 'standard';
+        const receiptDocument = kind === 'receipt'
+          ? await prepareReceiptDocument(order, width, header, logoData)
+          : await prepareKitchenDocument(printableOrder, width, kitchenLayout);
         if (desktopPrintScope() !== scope) return false;
         await invoke('native_print', {
         request: {
           branchId,
           orderKey,
           kind,
-          order: { ...order, items },
+          order: printableOrder,
           printer: name,
           header,
           receiptDocument,
