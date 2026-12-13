@@ -433,7 +433,7 @@ html, body {
   padding: 10px 0;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
 }
 
 .professional .verify-section {
@@ -441,12 +441,21 @@ html, body {
   text-align: center;
 }
 
-.qr-box {
-  display: inline-flex;
-  background: #ffffff;
+/* The SVG already includes its required white quiet zone. */
+.light .verify-section:has(.qr-box) {
+  padding-block: 6px;
 }
 
-.light .qr-box {
+.professional .verify-section:has(.qr-box) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding-block: 9px;
+}
+
+.qr-box {
+  display: flex;
   flex-shrink: 0;
 }
 
@@ -465,8 +474,11 @@ html, body {
 }
 
 .professional .verify-title {
-  margin-top: 12px;
   font-size: 10px;
+}
+
+.professional p.verify-section {
+  margin-top: 12px;
 }
 
 .verify-url {
