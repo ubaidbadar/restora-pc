@@ -24,8 +24,8 @@ const itemState = (item: OrderItem): ItemState => {
 const itemName = (item: OrderItem) => item.name.replace(/^(?:CANCEL|NEW|ALREADY SENT)\s+/i, '');
 const lineKey = (item: OrderItem) => [
   item.itemId,
-  item.sizeId ?? '',
-  [...(item.addonIds ?? [])].sort().join(','),
+  item.sizeId ?? item.sizeName ?? '',
+  (item.addonIds?.length ? [...item.addonIds] : (item.addons ?? []).map(addon => addon.name)).sort().join(','),
   item.note ?? '',
 ].join('|');
 
