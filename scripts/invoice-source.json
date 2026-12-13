@@ -1,6 +1,6 @@
 {
   "repository": "ubaidbadar/restora-web",
-  "commit": "7e280a2ce958543903c53882aaa80181fe61c2a1",
+  "commit": "36bc0707b6be60e004039b43fece2e3780fb5670",
   "hashes": {
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
     "pages/settings_page/index.tsx": "d4d606a851e0688ba2a76f4875d081fd1f4e94154a75295379d89fbef872a4bc",
@@ -19,7 +19,7 @@
     "pages/settings_page/settings_form.test.tsx": "2b478f1a0bd938bf89e1c24694085373e6c55dda249be7547c6f13724ca6dc24",
     "pages/settings_page/settings_nav.test.tsx": "6ebd5c90c091201dd1786dc2baa8f9f990dfa99a34057fb93dfe83e6a124debf",
     "pages/settings_page/settings_sections.tsx": "67f9e4eea10129698a42216a15c8b6b21a4bd7aee209ee214c097d543acbe8e9",
-    "ui/tabs.tsx": "dc4791faa5e578c27c6a8a368a69da8337ecffa2ddae2cebbc15812a04c1ac3f",
+    "ui/tabs.tsx": "7625a3dff32a0ea1df3582597ce6957d0bbe370ff003a5bd9f4e867c41fcde7e",
     "utils/browser_paper_width.ts": "e58104b304c61261243e9003968ad35c73fbf222ce749e744dab9cd3934485c3",
     "utils/print_order.ts": "415af7abb1c67ccbcbd83ebab3813be9960af69637b8d99aaf157f670715f0f0",
     "utils/payment_breakdown.ts": "c4ae79dad069ebe75163c728dbb4c5cb75390e589706a03fe35dceb4a834533a",

@@ -1,6 +1,22 @@
 name: MSIX
 
 on:
+  push:
+    branches: [dev]
+    paths:
+      - src/**
+      - src-tauri/**
+      - scripts/**
+      - shared/**
+      - packaging/**
+      - public/**
+      - package.json
+      - yarn.lock
+      - index.html
+      - vite.config.ts
+      - .github/workflows/msix.yml
+      - .github/workflows/tauri-windows.yml
+      - .github/scripts/**
   pull_request:
     branches:
       - main
