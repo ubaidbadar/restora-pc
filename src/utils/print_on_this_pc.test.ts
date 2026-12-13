@@ -98,3 +98,38 @@ describe('native kitchen layout', () => {
     expect(prepareKitchenDocument).toHaveBeenCalledWith({ ...order, items: order.items }, 32, 'lite');
   });
 });
+
+
+describe('unchanged kitchen context', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 32 : { printed: true });
+    vi.mocked(loadPrinterAssignments).mockResolvedValue([]);
+    vi.mocked(prepareKitchenDocument).mockReset();
+    vi.mocked(prepareKitchenDocument).mockResolvedValue({ html: '<html>Kitchen</html>', heightMm: 120 });
+  });
+  afterEach(() => { delete (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__; });
+
+  it('does not send a slip when the selected station has only already-sent items', async () => {
+    const unchanged = {
+      ...order,
+      items: [{ ...order.items[0]!, name: 'ALREADY SENT Karahi' }],
+    };
+    expect(await printOnThisPc(unchanged, 'kitchen', 'unchanged-only')).toBe(false);
+    expect(prepareKitchenDocument).not.toHaveBeenCalled();
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'native_print')).toBe(false);
+  });
+
+  it('keeps already-sent items when the same station also has a changed dish', async () => {
+    const changed = {
+      ...order,
+      items: [
+        { ...order.items[0]!, name: 'NEW Mint Margarita' },
+        { ...order.items[0]!, name: 'ALREADY SENT Karahi' },
+      ],
+    };
+    expect(await printOnThisPc(changed, 'kitchen', 'with-context')).toBe(true);
+    expect(prepareKitchenDocument).toHaveBeenCalledWith(changed, 32, 'standard');
+  });
+});
