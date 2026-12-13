@@ -20,14 +20,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.source_ref || github.sha }}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
-          cache: yarn
-      - run: corepack enable && yarn install --frozen-lockfile --non-interactive
+          package-manager-cache: false
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        id: modules
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('yarn.lock', 'package.json') }}
+      - run: corepack enable
+      - if: steps.modules.outputs.cache-hit != 'true'
+        run: yarn install --frozen-lockfile --non-interactive
       - run: yarn typecheck
       - run: yarn lint
       - run: yarn test
@@ -39,52 +46,40 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.source_ref || github.sha }}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           package-manager-cache: false
-      - uses: actions/cache@v4
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         id: modules
         with:
           path: node_modules
           key: modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('yarn.lock', 'package.json') }}
       - if: steps.modules.outputs.cache-hit != 'true'
         run: yarn install --frozen-lockfile --non-interactive
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
       - name: Resolve native dependencies before computing the cache key
         run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri -> target
           cache-on-failure: true
           shared-key: restora-windows-checks
-      - name: Build this repository's React assets for native resource tests
-        run: yarn build
-      - name: Verify real browser receipt artwork at 58 and 80 mm
-        shell: pwsh
-        run: |
-          npm install --prefix .github/order-page-e2e --no-save --no-package-lock @playwright/test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & .github/order-page-e2e/node_modules/.bin/playwright.cmd install --only-shell chromium
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $env:RESTORA_RECEIPT_QA_DIR = Join-Path $env:RUNNER_TEMP 'receipt-qa'
-          node scripts/receipt-artwork-qa.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install pillow pymupdf
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts/verify-receipt-artwork.py $env:RESTORA_RECEIPT_QA_DIR
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Rust formatting
         run: |
           cargo fmt --manifest-path src-tauri/Cargo.toml --all
           cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
-      - name: Rust tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - name: Build frontend, prepare browser tools and run native tests alongside artwork capture
+        env:
+          RESTORA_RECEIPT_QA_DIR: ${{ runner.temp }}/receipt-qa
+        run: node .github/scripts/windows-ci.mjs checks
+      - name: Verify real browser receipt artwork at 58 and 80 mm
+        run: python scripts/verify-receipt-artwork.py (Join-Path $env:RUNNER_TEMP 'receipt-qa')
       - name: Exercise actual Windows RAW spooler using a file-backed virtual printer
         shell: pwsh
         run: |
@@ -141,8 +136,6 @@ jobs:
               Start-Sleep -Seconds 1
             }
             if (-not (Test-Path $file)) { throw 'No rendered PDF was produced' }
-            python -m pip install pypdf
-            if ($LASTEXITCODE -ne 0) { throw 'PDF verification dependency unavailable' }
             python -c "from pypdf import PdfReader; import sys; r=PdfReader(sys.argv[1]); text=' '.join(' '.join(p.extract_text().split()) for p in r.pages); assert 'QA Karahi' in text and 'Rs 500' in text and 'PAID' in text and 'CASH' in text, text" $file
             if ($LASTEXITCODE -ne 0) { throw 'PDF missing receipt content' }
             $qa = Join-Path $env:RUNNER_TEMP 'receipt-qa'
@@ -172,7 +165,7 @@ jobs:
           }
       - name: Upload receipt comparison evidence
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: restora-receipt-visual-qa
           path: ${{ runner.temp }}/receipt-qa
@@ -191,30 +184,42 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.source_ref || github.sha }}
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           package-manager-cache: false
-      - uses: actions/cache@v4
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         id: modules
         with:
           path: node_modules
           key: modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('yarn.lock', 'package.json') }}
       - if: steps.modules.outputs.cache-hit != 'true'
         run: yarn install --frozen-lockfile --non-interactive
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - name: Resolve native dependencies before computing the cache key
         run: cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri -> target
           cache-on-failure: true
           shared-key: restora-windows-release
-      - name: Compile and bundle this repository's React UI
-        run: yarn desktop:build
+      - name: Checkout pinned invoice-verification backend for isolated end-to-end QA
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: ubaidbadar/restora-backend
+          ref: d9da27c1c9cccc715042ff7cb20cb9666ba2f7f8
+          path: .qa-backend
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .qa-backend/.bun-version
+      - name: Keep isolated backend outside the frontend build
+        run: Move-Item .qa-backend (Join-Path $env:RUNNER_TEMP 'qa-backend')
+      - name: Compile and bundle the app alongside backend and print test setup
+        run: node .github/scripts/windows-ci.mjs release
       - name: Confirm native installer
         shell: pwsh
         run: |
@@ -224,18 +229,17 @@ jobs:
           $setup = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*setup.exe')
           if ($setup.Count -ne 1) { throw "Expected exactly one Restora installer; found $($setup.Count)" }
           $setup | Select-Object Name, Length
-          python -m pip install pefile
-          if ($LASTEXITCODE -ne 0) { throw 'PE icon verification dependency unavailable' }
           python scripts/verify-windows-icon.py src-tauri/icons/icon.ico $setup[0].FullName src-tauri/target/release/restora-pos.exe
           if ($LASTEXITCODE -ne 0) { throw 'Restora icon is missing from the Windows executable' }
       - name: Upload Windows test installer
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          compression-level: 0
           name: restora-web-tauri2-win-x64-unsigned
           path: src-tauri/target/release/bundle/nsis/*setup.exe
           if-no-files-found: error
       - name: Share exactly the release executable and bundled UI with MSIX
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: restora-windows-runtime
           path: |
@@ -243,8 +247,6 @@ jobs:
             src-tauri/target/release/web/
           retention-days: 1
           if-no-files-found: error
-      - name: Install the WebView2 test harness
-        run: npm install --prefix .github/order-page-e2e --no-save --no-package-lock --no-audit --no-fund @playwright/test
       - name: Verify installed POS needs no localhost printing port
         shell: pwsh
         run: |
@@ -352,19 +354,6 @@ jobs:
           } finally {
             foreach ($listener in $listeners) { $listener.Stop() }
           }
-      - name: Checkout pinned invoice-verification backend for isolated end-to-end QA
-        uses: actions/checkout@v5
-        with:
-          repository: ubaidbadar/restora-backend
-          ref: d9da27c1c9cccc715042ff7cb20cb9666ba2f7f8
-          path: .qa-backend
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .qa-backend/.bun-version
-      - name: Install isolated backend
-        working-directory: .qa-backend
-        run: bun install --frozen-lockfile
       - name: Place and pay order in installed Windows app and capture real printer output
         shell: pwsh
         env:
@@ -394,8 +383,9 @@ jobs:
           try {
             Add-Printer -Name $env:RESTORA_E2E_PRINTER -DriverName $driver -PortName $pdf
             (New-Object -ComObject WScript.Network).SetDefaultPrinter($env:RESTORA_E2E_PRINTER)
-            Copy-Item scripts/installed-receipt-backend.ts .qa-backend/qa-receipt.ts
-            $backend = Start-Process bun -ArgumentList 'qa-receipt.ts' -WorkingDirectory (Resolve-Path .qa-backend) -PassThru -RedirectStandardOutput (Join-Path $qa 'backend.log') -RedirectStandardError (Join-Path $qa 'backend-error.log')
+            $backendDir = Join-Path $env:RUNNER_TEMP 'qa-backend'
+            Copy-Item scripts/installed-receipt-backend.ts (Join-Path $backendDir 'qa-receipt.ts')
+            $backend = Start-Process bun -ArgumentList 'qa-receipt.ts' -WorkingDirectory $backendDir -PassThru -RedirectStandardOutput (Join-Path $qa 'backend.log') -RedirectStandardError (Join-Path $qa 'backend-error.log')
             $ready = $false
             for ($i=0; $i -lt 120; $i++) {
               try { if ((Invoke-WebRequest http://127.0.0.1:18764/qa-ready -TimeoutSec 2).Content -eq 'ready') { $ready=$true; break } } catch {}
@@ -427,8 +417,6 @@ jobs:
               Start-Sleep -Seconds 1
             }
             if (-not (Test-Path $pdf)) { throw 'Windows did not deliver an actual PDF' }
-            python -m pip install pymupdf pillow zxing-cpp==3.2.2
-            if ($LASTEXITCODE -ne 0) { throw 'QR verification dependency failed' }
             python scripts/verify-installed-receipt.py $qa
             if ($LASTEXITCODE -ne 0) { throw 'Printed receipt verification failed' }
           } finally {
@@ -443,14 +431,14 @@ jobs:
           }
       - name: Upload installed app receipt evidence
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: restora-installed-order-print-evidence
           path: ${{ runner.temp }}/installed-receipt-qa
           if-no-files-found: ignore
       - name: Upload startup diagnostic screenshot
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: restora-startup-diagnostic
           path: ${{ runner.temp }}/restora-startup-failure.png

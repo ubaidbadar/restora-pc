@@ -15,6 +15,7 @@ it('previews restaurant and invoice edits and keeps them available after a faile
   const onSaved = vi.fn();
   vi.mocked(api.patch).mockRejectedValueOnce(new Error('Save failed')).mockResolvedValueOnce({ data: settings });
   render(<SettingsForm section="restaurant" settings={settings} onSaved={onSaved} />);
+  expect(screen.getByRole('button', { name: 'Print sample' }).getAttribute('type')).toBe('button');
   const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
   expect(save.disabled).toBe(true);
   fireEvent.change(screen.getByRole('textbox', { name: 'Restaurant name' }), { target: { value: 'Updated Grill' } });
