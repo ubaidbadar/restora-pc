@@ -169,6 +169,7 @@ describe('kitchen preview print', () => {
       orderKey: 'sample-preview',
       kind: 'kitchen',
       printer: 'Custom virtual printer',
+      receiptDocument: { html: '<html>Kitchen</html>', heightMm: 120 },
     }) });
   });
 });
