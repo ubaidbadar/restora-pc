@@ -14,7 +14,7 @@ export default function PageHeader({ title, subtitle, children, backTo, backLabe
   return (
     <header className="mb-5 flex justify-between gap-x-3 gap-y-3 lg:mb-6">
       <div className="flex min-w-0 items-center gap-1">
-        {backTo && <BackButton iconOnly to={backTo} label={backLabel} />}
+        {backTo && <BackButton className="-my-[0.8125rem]" iconOnly to={backTo} label={backLabel} />}
         <div className="grid min-w-0">
           <h1 className="h2 text-ink sm:truncate">{title}</h1>
           {subtitle && <p className="mt-0.5 truncate text-sm text-muted">{subtitle}</p>}

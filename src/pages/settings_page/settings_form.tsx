@@ -83,9 +83,10 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
                 }}
               />
             </div>
-            <div className="grid items-start gap-6 @min-[44rem]/restaurant:grid-cols-[minmax(0,1fr)_min(46%,26rem)]">
-              <SectionCard className={`min-w-0 @min-[44rem]/restaurant:block ${panel === 'details' ? '' : 'hidden'}`} wide compactHeader title="Restaurant details"
-                action={<SaveBar control={props.control} loading={props.loading} requireChanges compact />}>
+            <div className="grid gap-6 @min-[44rem]/restaurant:grid-cols-[minmax(0,1fr)_min(46%,26rem)]">
+              <SectionCard className={`min-w-0 flex-col [&>footer]:mt-auto @min-[44rem]/restaurant:flex ${panel === 'details' ? 'flex' : 'hidden'}`} wide compactHeader title="Restaurant details"
+                action={<SaveBar control={props.control} loading={props.loading} requireChanges placement="header" />}
+                footer={<SaveBar control={props.control} loading={props.loading} requireChanges />}>
                 <RestaurantFields {...props} />
                 {error}
               </SectionCard>

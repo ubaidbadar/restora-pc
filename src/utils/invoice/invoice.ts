@@ -60,8 +60,8 @@ html, body {
 
 .light .brand-mark {
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  width: var(--logo-size, 32px);
+  height: var(--logo-size, 32px);
 }
 
 .professional .brand-mark {
@@ -443,19 +443,11 @@ html, body {
 
 .qr-box {
   display: inline-flex;
-  border: 1px solid #d4d4d4;
   background: #ffffff;
 }
 
 .light .qr-box {
   flex-shrink: 0;
-  padding: 4px;
-  border-radius: 3px;
-}
-
-.professional .qr-box {
-  padding: 6px;
-  border-radius: 4px;
 }
 
 .light .verify-info {
