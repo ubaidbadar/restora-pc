@@ -35,7 +35,7 @@ const updated: Order = {
     { itemId: 'naan', name: 'CANCEL Roghni Naan', sizeId: 'naan-half', qty: 2, price: 0 },
     { itemId: 'naan', name: 'NEW Roghni Naan', sizeId: 'naan-half', qty: 3, price: 0 },
     { itemId: 'drink', name: 'CANCEL Soft Drink (Regular)', qty: 2, price: 0 },
-    { itemId: 'karahi', name: 'ALREADY SENT Chicken Karahi (Half)', sizeName: 'Half', qty: 1, price: 0 },
+    { itemId: 'karahi', name: 'ALREADY SENT Chicken Karahi', sizeName: 'Half', qty: 1, price: 0 },
   ],
 };
 
