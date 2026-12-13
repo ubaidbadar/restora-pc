@@ -17,9 +17,10 @@ The React frontend is compiled from this repository and bundled in the Windows
 NSIS installer. The WebView2 virtual-host mapping keeps its cookie/session
 origin. The native capability is limited to the main window and native printer discovery, printing and readiness commands. The normal hosted website/PWA path remains unchanged.
 
-Native print on order creation happens in the installed POS. Other devices'
-cloud-created orders still need a deliberate printer-routing design; do not
-assume that this desktop is a central print server. Real 58/80 mm and USB/network
-printer testing is required before production deployment.
+The installed POS can also receive routed cloud print jobs through its
+authenticated desktop connection for the paired restaurant branch. Jobs are sent
+only to explicitly configured printers and kitchen categories; this app is not an
+unconfigured LAN print server. Real 58/80 mm and USB/network printer testing is
+required before production deployment.
 
 The installed application uses outbound HTTPS for API calls; a port-free local architecture does not mean that it can never have outbound network sockets. The CI test reserves common ports and inspects the Restora process tree for TCP listeners. UDP endpoints are logged separately.
