@@ -46,13 +46,22 @@ it('previews and saves the selected kitchen layout with the restaurant settings'
   vi.mocked(api.patch).mockResolvedValue({ data: { ...settings, kitchen: { layout: 'lite' } } });
   render(<SettingsForm section="restaurant" settings={settings} onSaved={onSaved} />);
 
-  fireEvent.click(screen.getByRole('radio', { name: 'Lite' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Print preview' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Kitchen' }));
+  expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="standard new');
+  expect(screen.queryByText('Preview the same ticket design used by browser and Windows kitchen printing.')).toBeNull();
+  fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="lite new');
+  expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="header-top"');
 
   fireEvent.click(screen.getByRole('radio', { name: 'Updated' }));
   expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('2→3');
+  expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="lite updated');
+  fireEvent.click(screen.getByRole('radio', { name: 'Cancelled' }));
+  expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="lite cancelled');
+  fireEvent.click(screen.getByRole('radio', { name: 'Standard' }));
+  expect(screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')).toContain('class="standard cancelled');
+  fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
