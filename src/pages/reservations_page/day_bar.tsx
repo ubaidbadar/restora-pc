@@ -18,9 +18,9 @@ export default function DayBar({ day, onDay, summary }: DayBarProps) {
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <IconButton icon={ChevronLeft} variant="outline" aria-label="Previous day" className="rtl:rotate-180" onClick={() => onDay(addDays(day, -1))} />
-      <label className="relative flex h-10 w-44 cursor-pointer items-center gap-2 rounded-control border border-border bg-surface px-3 text-sm text-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
+      <label className="relative flex h-control min-w-36 cursor-pointer items-center gap-2 rounded-control border border-border bg-surface px-3 text-sm text-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus">
         <CalendarDays size={16} className="shrink-0 text-muted" aria-hidden="true" />
-        <span>{day.slice(8, 10)}/{day.slice(5, 7)}/{day.slice(0, 4)}</span>
+        <span>{formatDay(`${day}T12:00:00+05:00`)}</span>
         <input type="date" aria-label="Choose reservation date" value={day}
           onChange={(event) => event.target.value && onDay(event.target.value)}
           className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
@@ -28,7 +28,7 @@ export default function DayBar({ day, onDay, summary }: DayBarProps) {
       <IconButton icon={ChevronRight} variant="outline" aria-label="Next day" className="rtl:rotate-180" onClick={() => onDay(addDays(day, 1))} />
       {day !== dayKey() && <Button variant="ghost" onClick={() => onDay(dayKey())}>Today</Button>}
       <p className="w-full text-sm text-muted sm:ms-auto sm:w-auto">
-        <span className="font-medium text-ink">{formatDay(`${day}T12:00:00+05:00`)}</span> · {summary}
+        {summary}
       </p>
     </div>
   );

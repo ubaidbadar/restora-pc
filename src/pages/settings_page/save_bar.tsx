@@ -13,15 +13,19 @@ interface SaveBarProps {
 export default function SaveBar({ control, loading, requireChanges, placement = 'footer' }: SaveBarProps) {
   const { isDirty } = useFormState({ control });
 
+  if (placement === 'header') {
+    return <p role="status" className="text-end text-sm font-medium text-warning-800">{isDirty && 'Unsaved changes'}</p>;
+  }
+
   return (
     <>
-      {placement === 'footer' && (
+      {!requireChanges && (
         <p role="status" className="me-auto text-sm font-medium text-warning-800">{isDirty && 'You have unsaved changes'}</p>
       )}
       <Button type="submit" disabled={loading || (requireChanges && !isDirty)}>
         {loading ? 'Saving…' : 'Save changes'}
       </Button>
-      {placement === 'footer' && <LeaveGuard when={isDirty} />}
+      <LeaveGuard when={isDirty} />
     </>
   );
 }

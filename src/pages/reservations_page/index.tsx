@@ -33,7 +33,7 @@ export default function ReservationsPage() {
 
   return (
     <>
-      <PageHeader title="Reservations" subtitle="Table bookings at your branch, by day">
+      <PageHeader title="Reservations">
         <Can permission="reservations:manage">
           <FormDrawer
             key={day}
@@ -55,14 +55,14 @@ export default function ReservationsPage() {
                 })
             }
             fields={(form) => <ReservationFields {...form} tables={tables} tablesLoading={tablesLoading} tablesError={tablesError} retryTables={retryTables} />}
-            component={({ open }) => <AddButton onClick={open}>Add reservation</AddButton>}
+            component={({ open }) => <AddButton aria-label="Add reservation" onClick={open}>Add booking</AddButton>}
           />
         </Can>
       </PageHeader>
-      <DayBar day={day} onDay={setDay} summary={`${active.length} ${active.length === 1 ? 'booking' : 'bookings'}, ${guests} guests`} />
+      <DayBar day={day} onDay={setDay} summary={`${active.length} ${active.length === 1 ? 'booking' : 'bookings'}, ${guests} ${guests === 1 ? 'guest' : 'guests'}`} />
       {loading && <SkeletonList rows={4} />}
       {!loading && reservations.length === 0 && <EmptyState icon={CalendarDays} title="No reservations this day" text="Add one when a guest calls to book a table." />}
-      <ul className="flex flex-col gap-2.5">
+      <ul className="grid gap-3">
         {!loading && reservations.map((reservation) => (
           <ReservationRow key={reservation._id} reservation={reservation} tables={tables} tablesLoading={tablesLoading} tablesError={tablesError} retryTables={retryTables} onSaved={(saved) => update((current) => current?.map((item) => (item._id === saved._id ? saved : item)))} />
         ))}
