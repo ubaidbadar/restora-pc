@@ -23,7 +23,7 @@ describe('restaurant logo', () => {
     render(<RouterProvider router={router} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    // An absent key would keep the old logo; only '' clears it.
-    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/settings', expect.objectContaining({ logo: '' })));
+    // An absent key would keep the old logo. Send an explicit removal.
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/settings', expect.objectContaining({ logo: null })));
   });
 });

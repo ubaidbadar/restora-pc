@@ -9,8 +9,8 @@ import type PaymentMethod from '../../types/payment_method';
 import Select from '../../ui/select';
 import useReceiptShortcut from '../../hooks/useReceiptShortcut';
 import toast from '../../utils/toast';
-import { buildPrintHtml, printDocument, rollHeightMm } from '../../utils/print_order';
-import printOnThisPc from '../../utils/print_on_this_pc';
+import { buildPrintHtml, rollHeightMm } from '../../utils/print_order';
+import printSampleReceipt from '../../utils/print_sample_receipt';
 import SectionCard from '../../components/section_card';
 
 /** An example bill to judge the layout with. It is always labelled SAMPLE. */
@@ -78,7 +78,7 @@ const IFRAME = ({ html }: { html: string }) => {
     };
   }, []);
   return (
-    <div className="flex-1 rounded-controlpb-2 pt-4 mx-auto">
+    <div className="flex-1 rounded-control pb-2 pt-4 mx-auto">
       <iframe
         ref={frameRef}
         title="Receipt preview"
@@ -109,33 +109,10 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
   const html = buildPrintHtml(sampleOrder, 'receipt', paper === '80' ? 48 : 32, header);
 
   const printSample = async () => {
-    if ((window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ !== true) {
-      printDocument(html, paper);
-      return;
-    }
+    if (printing) return;
     setPrinting(true);
-    let failure = '';
     try {
-      const sent = await printOnThisPc(
-        sampleOrder,
-        'receipt',
-        undefined,
-        message => { failure = message; },
-        { width: paper === '80' ? 48 : 32, header },
-      );
-      if (sent) {
-        toast.success('Sample receipt submitted to Windows. Check printer output.');
-      } else {
-        toast.warning(failure || 'Could not submit the sample receipt to Windows.', {
-          label: 'Open print dialog',
-          onClick: () => printDocument(html, paper),
-        });
-      }
-    } catch (error) {
-      toast.warning(error instanceof Error ? error.message : 'Could not print the sample receipt.', {
-        label: 'Open print dialog',
-        onClick: () => printDocument(html, paper),
-      });
+      await printSampleReceipt({ html, paper, order: sampleOrder, header });
     } finally {
       setPrinting(false);
     }
