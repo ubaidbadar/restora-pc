@@ -1,6 +1,6 @@
 {
   "repository": "ubaidbadar/restora-web",
-  "commit": "3e80d7f7b74e6ec1ba0c105c7f95798d9c4aeef",
+  "commit": "dfa4e73e2b3d42c5734460d213d57a6ca8f598b0",
   "hashes": {
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
     "pages/settings_page/receipt_preview.tsx": "16bbc6fa69ad1102264a32c2d6deb21aff8621968d9b43c4e9e13bae6ff58b9f",
