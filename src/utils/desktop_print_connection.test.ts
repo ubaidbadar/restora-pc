@@ -42,7 +42,7 @@ describe('cloud print queue', () => {
     const scope = await connect();
     await pollDesktopPrinting(scope, () => true);
     expect(prepareKitchenDocument).toHaveBeenCalledWith(order, 32, 'standard');
-    expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({ orderKey: 'stable-key', branchId: 'b1', printer: 'Kitchen', width: 32, copies: 1 }) });
+    expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({ orderKey: 'stable-key', branchId: 'b1', printer: 'Kitchen', width: 32, copies: 1, receiptDocument: { html: '<!doctype html><html><body>Kitchen</body></html>', heightMm: 120 } }) });
     expect(client.post).toHaveBeenCalledWith('/jobs/job1', { status: 'printed' }, expect.objectContaining({ headers: { Authorization: 'Bearer desktop-token' } }));
     expect(vi.mocked(invoke).mock.invocationCallOrder.at(-1)).toBeLessThan(client.post.mock.invocationCallOrder[0]!);
   });
