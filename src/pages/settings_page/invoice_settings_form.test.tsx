@@ -20,7 +20,7 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   };
   const onSaved = vi.fn();
   vi.mocked(api.patch).mockRejectedValueOnce(new Error('Save failed')).mockResolvedValueOnce({ data: saved });
-  render(<InvoiceSettingsForm settings={settings} onSaved={onSaved} />);
+  const { unmount } = render(<InvoiceSettingsForm settings={settings} onSaved={onSaved} />);
   const card = screen.getByRole('heading', { name: 'Invoice settings' }).closest('section')!;
   const preview = screen.getByRole('region', { name: 'Invoice preview' });
   const settingsColumn = screen.getByRole('textbox', { name: 'NTN' }).closest('div.order-1')!;
@@ -44,6 +44,8 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   fireEvent.click(screen.getByRole('radio', { name: '58 mm' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
   fireEvent.change(screen.getByRole('combobox', { name: 'Sample payment' }), { target: { value: 'bank' } });
+  expect(localStorage.getItem('restora-browser-paper-width')).toBe('58');
+  expect(localStorage.getItem('restora-receipt-layout')).toBe('professional');
 
   const html = screen.getByTitle('Invoice preview').getAttribute('srcdoc')!;
   expect(html).toContain('Test Grill');
@@ -78,4 +80,9 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
     receipt: { ntn: '1234567', footer: 'Visit again', showVerificationQr: true },
   }));
   await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
+
+  unmount();
+  render(<InvoiceSettingsForm settings={saved} onSaved={vi.fn()} />);
+  expect((screen.getByRole('radio', { name: '58 mm' }) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByRole('radio', { name: 'Professional' }) as HTMLInputElement).checked).toBe(true);
 });
