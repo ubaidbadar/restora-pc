@@ -193,6 +193,7 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
     '.diff-tag--mod{background:#fff;color:#111}',
     '.diff-tag--void{background:#fff;border-style:dashed;border-color:#666;color:#555}',
     '.is-void .item-qty,.is-void .item-name,.is-void .item-mod,.is-void .item-note{text-decoration:line-through;color:#666}',
+    '.cancelled .items-table tbody td,.cancelled .item-qty,.cancelled .item-name,.cancelled .item-mod,.cancelled .item-note{color:#555}',
     '.is-unchanged .item-qty,.is-unchanged .item-name,.is-unchanged .item-mod{color:#555}',
     '.footer{padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9px;font-weight:600;line-height:1.15;color:#444}',
     '.lite .kot{padding:3mm}',
