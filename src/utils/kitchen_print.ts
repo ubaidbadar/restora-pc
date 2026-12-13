@@ -1,6 +1,7 @@
 import jakarta from './invoice/plus-jakarta-sans.woff2?inline';
 import jetbrains from './invoice/jetbrains-mono.woff2?inline';
 import type { KitchenLayout } from '@shared/restaurant_settings';
+import { kitchenLineKey } from '@shared/kitchen_changes';
 import ORDER_TYPE_LABELS from '../constants/order_type_labels';
 import type Order from '../types/order';
 import type OrderItem from '../types/order_item';
@@ -22,13 +23,6 @@ const itemState = (item: OrderItem): ItemState => {
   return prefix === 'CANCEL' ? 'cancel' : prefix === 'NEW' ? 'new' : prefix === 'ALREADY SENT' ? 'sent' : 'plain';
 };
 const itemName = (item: OrderItem) => item.name.replace(/^(?:CANCEL|NEW|ALREADY SENT)\s+/i, '');
-const lineKey = (item: OrderItem) => [
-  item.itemId,
-  item.sizeId ?? item.sizeName ?? '',
-  (item.addonIds?.length ? [...item.addonIds] : (item.addons ?? []).map(addon => addon.name)).sort().join(','),
-  item.note ?? '',
-].join('|');
-
 function ticketEvent(order: Order): TicketEvent {
   const suffix = String(order.dailyToken).match(/\s+(CHANGED|UPDATED|CANCELLED|REPRINT)$/i)?.[1]?.toUpperCase();
   if (order.status === 'cancelled' || order.cancellation || suffix === 'CANCELLED') return 'cancelled';
@@ -51,7 +45,7 @@ function updatedRows(items: OrderItem[]): KitchenRow[] {
   const modified: KitchenRow[] = [];
 
   for (const oldItem of cancelled) {
-    const nextItem = added.find(item => !pairedNew.has(item) && lineKey(item) === lineKey(oldItem));
+    const nextItem = added.find(item => !pairedNew.has(item) && kitchenLineKey(item) === kitchenLineKey(oldItem));
     if (!nextItem) continue;
     pairedOld.add(oldItem);
     pairedNew.add(nextItem);
