@@ -65,6 +65,8 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
         : order.items;
       if (desktopPrintScope() !== scope) return false;
       if (!items.length) continue;
+      // An update ticket carries unchanged dishes for context, but never print to a station with no changed dish.
+      if (kind === 'kitchen' && items.every(item => item.name.startsWith('ALREADY SENT '))) continue;
       const name = printer?.systemName ?? fallback?.name;
       try {
         if (!name || !printers.some(p => p.name === name)) {
