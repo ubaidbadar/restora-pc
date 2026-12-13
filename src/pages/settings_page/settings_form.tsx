@@ -8,11 +8,12 @@ import type Settings from '../../types/settings';
 import Form from '../../ui/form';
 import toast from '../../utils/toast';
 import ReceiptPreview from './receipt_preview';
+import KitchenPreview from './kitchen_preview';
 import RestaurantFields from './restaurant_fields';
 import SaveBar from './save_bar';
 
 const schemas = {
-  restaurant: settingsSchema.pick({ restaurantName: true, logo: true, receipt: true }),
+  restaurant: settingsSchema.pick({ restaurantName: true, logo: true, receipt: true, kitchen: true }),
   tax: settingsSchema.pick({ taxByPaymentMethod: true }),
 };
 export type SettingsSectionName = keyof typeof schemas;
@@ -25,13 +26,15 @@ interface SettingsFormProps {
 
 export default function SettingsForm({ settings, section, onSaved }: SettingsFormProps) {
   const [panel, setPanel] = useState<'details' | 'preview'>('details');
+  const [previewKind, setPreviewKind] = useState<'invoice' | 'kitchen'>('invoice');
   const panels = useRef<HTMLDivElement>(null);
   const receiptDefaults = { ntn: '', strn: '', footer: '', showVerificationQr: false, ...settings.receipt };
+  const kitchenDefaults = { layout: settings.kitchen?.layout ?? 'standard' as const };
 
   return (
     <Form
       schema={schemas[section]}
-      defaultValues={{ ...settings, receipt: receiptDefaults }}
+      defaultValues={{ ...settings, receipt: receiptDefaults, kitchen: kitchenDefaults }}
       noValidate
       onSubmit={({ data, onSuccess, onError, onReset }) => {
         let changes = data;
@@ -41,10 +44,16 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
               .filter((key) => data.receipt?.[key] !== receiptDefaults[key])
               .map((key) => [key, data.receipt?.[key]]),
           );
+          const kitchen = Object.fromEntries(
+            (Object.keys(kitchenDefaults) as (keyof typeof kitchenDefaults)[])
+              .filter((key) => data.kitchen?.[key] !== kitchenDefaults[key])
+              .map((key) => [key, data.kitchen?.[key]]),
+          );
           changes = {
             ...(data.restaurantName !== settings.restaurantName && { restaurantName: data.restaurantName }),
             ...(data.logo !== settings.logo && { logo: data.logo ?? null }),
             ...(Object.keys(receipt).length > 0 && { receipt }),
+            ...(Object.keys(kitchen).length > 0 && { kitchen }),
           };
           if (!Object.keys(changes).length) return onReset();
         }
@@ -74,7 +83,7 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
             <div className="sticky top-0 z-20 bg-canvas py-2 @min-[44rem]/restaurant:hidden">
               <Tabs<'details' | 'preview'>
                 name="restaurant-panel" label="Restaurant settings" value={panel} fill wrap equal
-                options={[{ value: 'details', label: 'Details' }, { value: 'preview', label: 'Invoice preview' }]}
+                options={[{ value: 'details', label: 'Details' }, { value: 'preview', label: 'Print preview' }]}
                 onChange={next => {
                   setPanel(next);
                   if (panels.current && panels.current.getBoundingClientRect().top < 0) {
@@ -91,7 +100,21 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
                 {error}
               </SectionCard>
               <div className={`min-w-0 @min-[44rem]/restaurant:block ${panel === 'preview' ? '' : 'hidden'}`}>
-                <ReceiptPreview control={props.control} />
+                <div className="mb-3">
+                  <Tabs<'invoice' | 'kitchen'>
+                    name="print-preview-kind"
+                    label="Print preview type"
+                    value={previewKind}
+                    fill
+                    wrap
+                    equal
+                    options={[{ value: 'invoice', label: 'Invoice' }, { value: 'kitchen', label: 'Kitchen' }]}
+                    onChange={setPreviewKind}
+                  />
+                </div>
+                {previewKind === 'invoice'
+                  ? <ReceiptPreview control={props.control} />
+                  : <KitchenPreview control={props.control} />}
               </div>
             </div>
           </div>
