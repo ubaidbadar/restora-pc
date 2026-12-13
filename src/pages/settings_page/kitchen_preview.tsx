@@ -43,6 +43,7 @@ function sampleOrder(ticket: TicketSample, createdAt: string): Order {
     return {
       ...base,
       dailyToken: 'SAMPLE CHANGED',
+      updatedAt: new Date(new Date(createdAt).getTime() + 4 * 60_000).toISOString(),
       items: [
         { itemId: 'mint', name: 'NEW Mint Margarita', qty: 1, price: 0 },
         { itemId: 'naan', name: 'CANCEL Roghni Naan', sizeId: 'naan-half', qty: 2, price: 0 },
@@ -58,7 +59,7 @@ function sampleOrder(ticket: TicketSample, createdAt: string): Order {
       ...base,
       dailyToken: 'SAMPLE CANCELLED',
       status: 'cancelled',
-      cancellation: { at: createdAt, byName: 'Ahmed Raza', note: 'Customer requested cancellation' },
+      cancellation: { at: new Date(new Date(createdAt).getTime() + 5 * 60_000).toISOString(), byName: 'Ahmed Raza', note: 'Customer requested cancellation' },
       items: base.items.map(item => ({ ...item, name: 'CANCEL ' + item.name })),
     };
   }
