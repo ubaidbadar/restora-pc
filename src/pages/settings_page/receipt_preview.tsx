@@ -50,7 +50,11 @@ const ReceiptFrame = ({ html, paper }: { html: string; paper: BrowserPaperWidth 
     const measure = () => {
       observer?.disconnect();
       cancelAnimationFrame(animationFrame);
-      const body = frame.contentDocument?.body;
+      const doc = frame.contentDocument;
+      if (!doc?.documentElement) return;
+      // Hide the preview document's scrollbar before measuring its physical paper width.
+      doc.documentElement.style.overflow = 'hidden';
+      const body = doc.body;
       if (!body) return;
       const fit = () => {
         const container = frame.parentElement!;
@@ -88,9 +92,6 @@ const ReceiptFrame = ({ html, paper }: { html: string; paper: BrowserPaperWidth 
       cancelAnimationFrame(animationFrame);
     };
   }, [paper]);
-  // Windows reserves width for classic iframe scrollbars. Hide the initial viewport scrollbar so
-  // the first fit measurement uses the same width as the fully-sized preview.
-  const previewHtml = html.replace('</head>', '<style>html { overflow: hidden; }</style></head>');
   return (
     <div className="w-full overflow-hidden rounded-b-card">
       <div aria-hidden="true" className="h-0 w-full" />
@@ -100,7 +101,7 @@ const ReceiptFrame = ({ html, paper }: { html: string; paper: BrowserPaperWidth 
         title="Receipt preview"
         tabIndex={-1}
         sandbox="allow-same-origin"
-        srcDoc={previewHtml}
+        srcDoc={html}
       />
     </div>
   );

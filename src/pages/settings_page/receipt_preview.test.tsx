@@ -68,7 +68,6 @@ describe('receipt preview', () => {
     render(<Unsaved />);
     const html = () => screen.getByTitle('Receipt preview').getAttribute('srcdoc')!;
     expect(html()).toContain('New name');
-    expect(html()).toContain('html { overflow: hidden; }');
     expect(html()).toContain('See you soon');
     expect(html()).toContain('Tax (16%)');
     fireEvent.change(screen.getByRole('combobox', { name: 'Sample payment' }), { target: { value: 'bank' } });
