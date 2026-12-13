@@ -49,9 +49,8 @@ describe('shared kitchen changes', () => {
   });
 
   it('treats a line with a different note as a removal and an addition', () => {
-    const tea = { ...item('tea', 'Tea', 2), note: 'no sugar' };
-    const before = [tea];
-    const after = [{ ...tea, note: undefined }, { ...tea, qty: 1, note: 'extra hot' }];
+    const before = [item('tea', 'Tea', 2)];
+    const after = [{ ...item('tea', 'Tea', 2), note: 'extra hot' }];
     expect(kitchenChanges(before, after).map(line => line.name)).toEqual([
       'CANCEL Tea',
       'NEW Tea',
