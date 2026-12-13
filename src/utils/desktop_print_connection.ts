@@ -164,7 +164,9 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
         };
         const logoData = job.kind === 'receipt' ? await receiptLogo(header.logo, restaurant?._id ?? '') : undefined;
         const width = await printerWidth(job.printer, job.width);
-        const kitchenLayout = job.header.kitchenLayout === 'lite' || workplace?.settings.kitchen?.layout === 'lite' ? 'lite' : 'standard';
+        const kitchenLayout = job.header.kitchenLayout === 'lite' || job.header.kitchenLayout === 'standard'
+          ? job.header.kitchenLayout
+          : workplace?.settings.kitchen?.layout ?? 'standard';
         const printDocument = job.kind === 'receipt'
           ? await prepareReceiptDocument(job.order, width, header, logoData)
           : await prepareKitchenDocument(job.order, width, kitchenLayout);
