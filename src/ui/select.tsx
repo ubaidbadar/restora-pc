@@ -33,7 +33,7 @@ export default function Select({
         <select
           aria-invalid={!!error}
           aria-required={props.required}
-          className={`${variant === 'plain' ? 'w-full min-h-control appearance-none bg-transparent pe-6 text-heading text-ink outline-hidden focus-visible:outline-2 focus-visible:outline-focus cursor-pointer' : `${formInputBaseClasses} flex-1 py-2 pe-10 appearance-none cursor-pointer`} ${className}`}
+          className={`${variant === 'plain' ? 'w-auto min-h-control appearance-none bg-transparent pe-6 text-heading text-ink outline-hidden focus-visible:outline-2 focus-visible:outline-focus cursor-pointer' : `${formInputBaseClasses} flex-1 py-2 pe-10 appearance-none cursor-pointer`} ${className}`}
           {...props}
         >
           {placeholder && (

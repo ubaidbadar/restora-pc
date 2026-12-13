@@ -20,10 +20,12 @@ it('previews restaurant and invoice edits and keeps them available after a faile
   render(<SettingsForm section="restaurant" settings={settings} onSaved={onSaved} />);
   expect(screen.getByRole('button', { name: 'Print sample' }).getAttribute('type')).toBe('button');
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save changes' }).disabled).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Discard' }).disabled).toBe(true);
   fireEvent.change(screen.getByRole('textbox', { name: 'Restaurant name' }), { target: { value: 'Updated Grill' } });
   fireEvent.change(screen.getByLabelText('Closing line'), { target: { value: 'Visit again' } });
   panel('Invoice');
   const save = screen.getByRole('button', { name: 'Save changes' });
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Discard' }).disabled).toBe(false);
   fireEvent.click(screen.getByRole('radio', { name: '58 mm' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
   expect(api.patch).not.toHaveBeenCalled();

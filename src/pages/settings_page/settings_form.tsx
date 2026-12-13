@@ -98,18 +98,18 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
 
         return (
           <div ref={panels} className="@container/restaurant">
-            <div className="sticky top-0 z-20 bg-canvas py-2 @min-[44rem]/restaurant:hidden">
+            <div className="sticky top-0 z-20 bg-canvas py-2 lg:@min-[44rem]/restaurant:hidden">
               <Tabs<'details' | PreviewKind> name="restaurant-panel" label="Restaurant settings" fill wrap equal
-                className="[&_label]:px-1" value={details ? 'details' : preview.kind}
+                className="[&_label]:min-h-control [&_label]:px-1" value={details ? 'details' : preview.kind}
                 options={[{ value: 'details', label: 'Details' }, ...previewOptions]} onChange={showPanel} />
             </div>
-            <div inert={props.loading} className="grid min-w-0 gap-6 @min-[44rem]/restaurant:grid-cols-[minmax(0,1fr)_min(46%,26rem)]">
-              <div className={`min-w-0 @min-[44rem]/restaurant:block ${details ? '' : 'hidden'}`}>
-                <SectionCard wide compactHeader className="@min-[44rem]/restaurant:[&>header]:min-h-18" title="Restaurant details">
+            <div inert={props.loading} className="grid min-w-0 items-start gap-4 lg:gap-6 lg:@min-[44rem]/restaurant:grid-cols-[minmax(0,1fr)_min(46%,26rem)]">
+              <div className={`min-w-0 lg:@min-[44rem]/restaurant:block ${details ? '' : 'hidden'}`}>
+                <SectionCard wide compactHeader className="lg:@min-[44rem]/restaurant:[&>header]:min-h-18" title="Restaurant details">
                   <RestaurantFields {...props} />
                 </SectionCard>
               </div>
-              <div className={`min-w-0 @min-[44rem]/restaurant:block ${details ? 'hidden' : ''}`}>
+              <div className={`min-w-0 lg:@min-[44rem]/restaurant:block ${details ? 'hidden' : ''}`}>
                 <ReceiptPreview control={props.control} options={preview} />
               </div>
             </div>

@@ -15,12 +15,12 @@ export default function SaveBar({ control, loading, error, discard }: SaveBarPro
 
   const actions = (
     <>
-      {error ? <p role="alert" className="me-auto text-sm text-danger-700">{error}</p> : (
-        <p role="status" className="me-auto text-sm font-medium text-warning-800 @max-[26rem]/restaurant:sr-only">
-          {isDirty && (discard ? 'Unsaved changes' : 'You have unsaved changes')}
+      {error ? <p role="alert" className="me-auto text-sm text-danger-700 max-sm:basis-full">{error}</p> : isDirty && (
+        <p role="status" className="me-auto text-sm font-medium text-warning-800 max-sm:basis-full">
+          {discard ? 'Unsaved changes' : 'You have unsaved changes'}
         </p>
       )}
-      {discard && <Button type="button" variant="ghost" disabled={loading} onClick={discard}>Discard</Button>}
+      {discard && <Button type="button" variant="ghost" disabled={loading || !isDirty} onClick={discard}>Discard</Button>}
       <Button type="submit" disabled={loading || (!!discard && !isDirty)}>
         {loading ? 'Saving…' : 'Save changes'}
       </Button>
@@ -29,7 +29,7 @@ export default function SaveBar({ control, loading, error, discard }: SaveBarPro
   );
 
   return discard ? (
-    <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-3 flex flex-wrap items-center justify-end gap-2 rounded-card border border-border bg-surface p-3 shadow-card lg:bottom-2">
+    <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-3 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-canvas py-3 lg:bottom-0">
       {actions}
     </footer>
   ) : actions;
