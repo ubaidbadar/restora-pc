@@ -27,7 +27,7 @@ export default function PrintPreviewFrame({ html, paper, title }: PrintPreviewFr
 
       const fit = () => {
         const container = frame.parentElement!;
-        const width = container.getBoundingClientRect().width;
+        const width = container.clientWidth;
         if (!width) return;
         fitReceiptLogo(body.ownerDocument);
         const bounds = body.getBoundingClientRect();
@@ -36,7 +36,7 @@ export default function PrintPreviewFrame({ html, paper, title }: PrintPreviewFr
         const height = rollHeightMm(bounds.height) * 96 / 25.4;
         frame.style.height = height + 'px';
         frame.style.transform = 'scale(' + scale + ')';
-        container.style.height = Math.ceil(height * scale) + 'px';
+        container.style.height = Math.ceil(height * scale) + container.offsetHeight - container.clientHeight + 'px';
       };
 
       const scheduleFit = () => {
@@ -62,7 +62,7 @@ export default function PrintPreviewFrame({ html, paper, title }: PrintPreviewFr
   }, [paper]);
 
   return (
-    <div className="w-full overflow-hidden rounded-b-card">
+    <div className="w-full overflow-hidden rounded-card border border-border">
       <div aria-hidden="true" className="h-0 w-full" />
       <iframe
         ref={frameRef}
