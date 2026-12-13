@@ -7,7 +7,7 @@ import type Printer from '../types/printer';
 import { desktopPrintScope, loadPrinterAssignments, listWindowsPrinters } from './desktop_print_connection';
 import { invoke } from '@tauri-apps/api/core';
 import receiptLogo from './receipt_logo';
-import { prepareReceiptDocument } from './receipt_raster';
+import { prepareReceiptDocument } from './receipt_document';
 import type { ReceiptHeader } from './print_order';
 
 /**

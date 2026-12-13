@@ -324,7 +324,7 @@ fn print_html(parent: &WebviewWindow, printer: &str, width: usize, doc: &Receipt
     let label = format!("receipt-print-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let paper = if width == 32 { 58.0 } else { 80.0 };
     let height = doc.height_mm;
-    let html = doc.html.replacen("<head>", "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">", 1);
+    let html = doc.html.replacen("<head>", "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">", 1);
     // Use one title for the loaded document, distinct from the initial blank page.
     let (head, tail) = html.split_once("<title>").ok_or("Missing receipt title")?;
     let (_, body) = tail.split_once("</title>").ok_or("Malformed receipt title")?;

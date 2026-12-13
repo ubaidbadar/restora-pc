@@ -5,10 +5,10 @@ import useAuthStore from '../store/auth_store';
 import sampleMe from '../test/sample_me';
 import type Order from '../types/order';
 import printOnThisPc from './print_on_this_pc';
-import { prepareReceiptDocument } from './receipt_raster';
+import { prepareReceiptDocument } from './receipt_document';
 import { loadPrinterAssignments } from './desktop_print_connection';
 // jsdom has no layout engine; the embedded document is tested separately in Chromium.
-vi.mock('./receipt_raster', () => ({ prepareReceiptDocument: vi.fn() }));
+vi.mock('./receipt_document', () => ({ prepareReceiptDocument: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('./desktop_print_connection', () => ({ desktopPrintScope: () => 'test-scope', loadPrinterAssignments: vi.fn(async () => []), listWindowsPrinters: async () => [{ name: 'Custom virtual printer', isDefault: true }] }));
 vi.mock('./offline_db', () => ({ default: { get: vi.fn(async () => undefined), set: vi.fn(async () => undefined), clear: vi.fn(async () => undefined) } }));

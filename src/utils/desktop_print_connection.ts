@@ -10,7 +10,7 @@ import type Printer from '../types/printer';
 import type Order from '../types/order';
 import can from '@shared/can';
 import receiptLogo from './receipt_logo';
-import { prepareReceiptDocument } from './receipt_raster';
+import { prepareReceiptDocument } from './receipt_document';
 import type { ReceiptHeader } from './print_order';
 
 export interface DesktopConnection {

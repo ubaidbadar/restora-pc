@@ -1,3 +1,4 @@
+import { verifyInvoices } from './sync-invoices.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assertEmbedded } from './desktop-assets.mjs';
@@ -26,3 +27,4 @@ test('desktop commands have no development server', () => {
   assert.match(pkg.scripts['desktop:dev'], /build --debug/);
   assert.match(pkg.scripts['desktop:build'], / build$/);
 });
+test('desktop uses the pinned web invoice renderer and preview', verifyInvoices);

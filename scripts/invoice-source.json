@@ -1,0 +1,19 @@
+{
+  "repository": "ubaidbadar/restora-web",
+  "commit": "c32b42e43eeba7239a7a1298ba1e2410ad267faa",
+  "hashes": {
+    "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
+    "pages/settings_page/receipt_preview.tsx": "7df5ffd5d991141dc48fc525872691667cd7413aa19001666d2b52af064601ce",
+    "pages/settings_page/settings_form.tsx": "ae7d44c6fbf322f180fd284dd21872ca33ee588441eeb99bb08176d8a877159a",
+    "pages/settings_page/settings_form.test.tsx": "7d4a3029c54ed0a976b82f3d9d9b6a33fcf3b224e3cebff03fb7ab56ea65f748",
+    "ui/tabs.tsx": "e5de43daf38ddb008e7f3c68baf9bf0044ca9c85806e39cf9deb867b7e93fa83",
+    "utils/browser_paper_width.ts": "e58104b304c61261243e9003968ad35c73fbf222ce749e744dab9cd3934485c3",
+    "utils/print_order.ts": "5fdbb3791dc3df1dc7915408bf028cbd50681f7bfaec5c2e3debcc3307ca7a52",
+    "utils/invoice_verification.ts": "25fa11b7abe79d4ed4a6ce4999d53d7aa97cc21145e7ad328eb61d4502744db6",
+    "utils/invoice/invoice.ts": "bde93c074e9dda277c8bdc125ada8f713208af4d43143f0b8815e1f5a0ee1423",
+    "utils/invoice/jetbrains-mono.woff2": "18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e",
+    "utils/invoice/jetbrains-mono-LICENSE.txt": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b",
+    "utils/invoice/plus-jakarta-sans.woff2": "153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79",
+    "utils/invoice/plus-jakarta-sans-LICENSE.txt": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af"
+  }
+}

@@ -1,3 +1,5 @@
+import { useRef, useState } from 'react';
+import Tabs from '../../ui/tabs';
 import api from '../../config/api';
 import SectionCard from '../../components/section_card';
 import TaxFields from '../../components/tax_fields';
@@ -22,6 +24,8 @@ interface SettingsFormProps {
 }
 
 export default function SettingsForm({ settings, section, onSaved }: SettingsFormProps) {
+  const [panel, setPanel] = useState<'details' | 'preview'>('details');
+  const panels = useRef<HTMLDivElement>(null);
   const receiptDefaults = { ntn: '', strn: '', footer: '', showVerificationQr: false, ...settings.receipt };
 
   return (
@@ -67,12 +71,28 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
         }
 
         return (
-          <div className="flex flex-col xl:flex-row lg:flex-col md:flex-row gap-6">
-            <SectionCard className='flex-1' wide title="Restaurant details" footer={footer}>
-              <RestaurantFields {...props} />
-              {error}
-            </SectionCard>
-            <ReceiptPreview control={props.control} />
+          <div ref={panels} className="@container/restaurant">
+            <div className="sticky top-0 z-20 bg-canvas py-2 @min-[44rem]/restaurant:hidden">
+              <Tabs<'details' | 'preview'>
+                name="restaurant-panel" label="Restaurant settings" value={panel} fill wrap
+                options={[{ value: 'details', label: 'Details' }, { value: 'preview', label: 'Invoice preview' }]}
+                onChange={next => {
+                  setPanel(next);
+                  if (panels.current && panels.current.getBoundingClientRect().top < 0) {
+                    panels.current.scrollIntoView({ block: 'start' });
+                  }
+                }}
+              />
+            </div>
+            <div className="grid items-start gap-6 @min-[44rem]/restaurant:grid-cols-[minmax(0,1fr)_min(46%,26rem)]">
+              <SectionCard className={`min-w-0 @min-[44rem]/restaurant:block ${panel === 'details' ? '' : 'hidden'}`} wide title="Restaurant details" footer={footer}>
+                <RestaurantFields {...props} />
+                {error}
+              </SectionCard>
+              <div className={`min-w-0 @min-[44rem]/restaurant:block ${panel === 'preview' ? '' : 'hidden'}`}>
+                <ReceiptPreview control={props.control} />
+              </div>
+            </div>
           </div>
         );
       }}
