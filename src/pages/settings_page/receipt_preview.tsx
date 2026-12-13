@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useWatch, type Control, type FieldValues } from 'react-hook-form';
 import type Order from '../../types/order';
 import type Settings from '../../types/settings';
-import { getBrowserPaperWidth, getReceiptLayout, type BrowserPaperWidth, type ReceiptLayout } from '../../utils/browser_paper_width';
+import { getBrowserPaperWidth, getReceiptLayout, type BrowserPaperWidth } from '../../utils/browser_paper_width';
 import type PaymentMethod from '../../types/payment_method';
 import { buildPrintHtml, type ReceiptHeader } from '../../utils/print_order';
 import printSampleReceipt from '../../utils/print_sample_receipt';
