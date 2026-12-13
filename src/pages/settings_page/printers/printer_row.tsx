@@ -1,10 +1,11 @@
+import { Pencil } from 'lucide-react';
 import FormDrawer from '../../../components/form_drawer';
 import api from '../../../config/api';
 import type MenuCategory from '../../../types/menu_category';
 import type PrintAgent from '../../../types/print_agent';
 import type Printer from '../../../types/printer';
 import Badge from '../../../ui/badge';
-import Button from '../../../ui/button';
+import IconButton from '../../../ui/icon_button';
 import toast from '../../../utils/toast';
 import PrinterFields from './printer_fields';
 import printerSchema from './printer_schema';
@@ -51,7 +52,7 @@ export default function PrinterRow({ agent, printer, categories, onSaved }: Prin
           })
         }
         fields={(form) => <PrinterFields categories={categories} {...form} />}
-        component={({ open }) => <Button size="sm" variant="outline" onClick={open}>Configure</Button>}
+        component={({ open }) => <IconButton icon={Pencil} aria-label={`Edit ${printer.label || printer.systemName}`} onClick={open} />}
       />
     </li>
   );

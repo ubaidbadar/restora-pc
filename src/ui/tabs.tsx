@@ -14,6 +14,8 @@ interface TabsProps<T extends string> {
   wrap?: boolean;
   /** Stretch across the row, the options sharing the width (a form's segmented choice). */
   fill?: boolean;
+  /** Give each option the same width. */
+  equal?: boolean;
   /** Show the label above the strip (a group in a form), instead of only to screen readers. */
   showLabel?: boolean;
   className?: string;
@@ -25,12 +27,12 @@ interface TabsProps<T extends string> {
  * arrow keys move between options. Filters and longer choices are `ui/chips`, a choice that changes what happens next
  * is `ui/choice_cards`, parts of a page are `ui/page_tabs`.
  */
-export default function Tabs<T extends string>({ name, label, options, value, onChange, register, wrap = false, fill = false, showLabel = false, className = '' }: TabsProps<T>) {
+export default function Tabs<T extends string>({ name, label, options, value, onChange, register, wrap = false, fill = false, equal = false, showLabel = false, className = '' }: TabsProps<T>) {
   return (
     <fieldset className={`min-w-0 ${className}`}>
       <legend className={showLabel ? 'mb-2 text-sm font-semibold text-ink' : 'sr-only'}>{label}</legend>
       {/* A fieldset can't be a flex box in every browser, so the track is the div inside it. */}
-      <div className={`flex max-w-full gap-1 rounded-control border border-border bg-sunken p-1 ${fill ? '' : 'w-fit'} ${wrap ? 'flex-wrap' : 'hide-scrollbar overflow-x-auto'}`}>
+      <div className={`max-w-full gap-1 rounded-control border border-border bg-sunken p-1 ${fill ? '' : 'w-fit'} ${equal ? 'grid grid-flow-col auto-cols-fr' : 'flex'} ${wrap ? 'flex-wrap' : 'hide-scrollbar overflow-x-auto'}`}>
         {options.map((option) => (
           <label
             key={option.value}
