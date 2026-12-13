@@ -4,10 +4,11 @@ import useAuthStore from '../store/auth_store';
 import type Menu from '../types/menu';
 import type Order from '../types/order';
 import type Printer from '../types/printer';
+import type { KitchenLayout } from '@shared/restaurant_settings';
 import { desktopPrintScope, loadPrinterAssignments, listWindowsPrinters } from './desktop_print_connection';
 import { invoke } from '@tauri-apps/api/core';
 import receiptLogo from './receipt_logo';
-import { prepareReceiptDocument } from './receipt_document';
+import { prepareKitchenDocument, prepareReceiptDocument } from './receipt_document';
 import type { ReceiptHeader } from './print_order';
 
 /**
@@ -17,7 +18,7 @@ import type { ReceiptHeader } from './print_order';
  * The native bridge deduplicates a slip by key, kind and printer. Without a `key`, a manual reprint gets a fresh key.
  * With a `key`, automatic offline and synced slips share the same key so the kitchen receives them once.
  */
-export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'receipt', key?: string, reportError?: (message: string) => void, options?: { width?: 32 | 48; header?: ReceiptHeader }): Promise<boolean> {
+export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'receipt', key?: string, reportError?: (message: string) => void, options?: { width?: 32 | 48; header?: ReceiptHeader; kitchenLayout?: KitchenLayout; ignoreKitchenCategories?: boolean }): Promise<boolean> {
   if ((window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true) {
     const scope = desktopPrintScope();
     const workplace = useAuthStore.getState().me?.workplace;
@@ -59,12 +60,15 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
     const orderKey = key ?? `${order._id}~manual-${crypto.randomUUID()}`;
     const submitted: string[] = [];
     const failures: string[] = [];
+    let skippedUnchanged = false;
     for (const printer of destinations) {
-      const items = kind === 'kitchen' && printer?.categoryIds.length
+      const items = kind === 'kitchen' && printer?.categoryIds.length && !options?.ignoreKitchenCategories
         ? order.items.filter(item => printer.categoryIds.includes(menu?.items.find(dish => dish._id === item.itemId)?.categoryId ?? ''))
         : order.items;
       if (desktopPrintScope() !== scope) return false;
       if (!items.length) continue;
+      // An update ticket carries unchanged dishes for context, but never print to a station with no changed dish.
+      if (kind === 'kitchen' && items.every(item => item.name.startsWith('ALREADY SENT '))) { skippedUnchanged = true; continue; }
       const name = printer?.systemName ?? fallback?.name;
       try {
         if (!name || !printers.some(p => p.name === name)) {
@@ -72,14 +76,18 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           continue;
         }
         const width = await printerWidth(name, options?.width ?? printer?.width);
-        const receiptDocument = kind === 'receipt' ? await prepareReceiptDocument(order, width, header, logoData) : undefined;
+        const printableOrder = { ...order, items };
+        const kitchenLayout = options?.kitchenLayout ?? workplace?.settings.kitchen?.layout ?? 'standard';
+        const receiptDocument = kind === 'receipt'
+          ? await prepareReceiptDocument(order, width, header, logoData)
+          : await prepareKitchenDocument(printableOrder, width, kitchenLayout);
         if (desktopPrintScope() !== scope) return false;
         await invoke('native_print', {
         request: {
           branchId,
           orderKey,
           kind,
-          order: { ...order, items },
+          order: printableOrder,
           printer: name,
           header,
           receiptDocument,
@@ -97,7 +105,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
       reportError?.(partial + failures.join(' '));
       return false;
     }
-    if (!submitted.length && kind === 'kitchen') {
+    if (!submitted.length && kind === 'kitchen' && !skippedUnchanged) {
       reportError?.('No items matched the kitchen categories assigned in Settings → Printing.');
     }
     return submitted.length > 0;
