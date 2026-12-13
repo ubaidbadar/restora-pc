@@ -7,11 +7,13 @@ import type Order from '../types/order';
 import { invoke } from '@tauri-apps/api/core';
 import printOrder from './print_order';
 import printSlip from './print_slip';
+import printOnThisPc from './print_on_this_pc';
 
 vi.mock('./desktop_print_connection', () => ({ desktopPrintScope: () => 'test-scope', loadPrinterAssignments: async () => [], listWindowsPrinters: async () => [{ name: 'Windows default', isDefault: true }] }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('../config/api', () => ({ default: { post: vi.fn() } }));
 vi.mock('./print_order', () => ({ default: vi.fn() }));
+vi.mock('./print_on_this_pc', () => ({ default: vi.fn() }));
 vi.mock('./offline_db', () => ({ default: { get: vi.fn(async () => undefined), set: vi.fn(async () => undefined), clear: vi.fn(async () => undefined) } }));
 const post = vi.mocked(api.post) as unknown as ReturnType<typeof vi.fn>;
 
@@ -23,6 +25,8 @@ describe('printSlip', () => {
     post.mockReset();
     vi.mocked(invoke).mockReset();
     vi.mocked(printOrder).mockReset();
+    vi.mocked(printOnThisPc).mockReset();
+    vi.mocked(printOnThisPc).mockResolvedValue(true);
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     useAuthStore.getState().setMe(sampleMe());
@@ -44,7 +48,7 @@ describe('printSlip', () => {
     post.mockRejectedValue(new Error('Network Error'));
     await printSlip(order, 'kitchen');
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(printOrder).toHaveBeenCalledWith(order, 'kitchen');
+    expect(printOrder).toHaveBeenCalledWith({ ...order, dailyToken: 'A-1 REPRINT' }, 'kitchen');
   });
   it('unsynced orders do not reach the backend or legacy agent', async () => {
     await printSlip({ ...order, pendingSync: true }, 'kitchen');
@@ -54,9 +58,8 @@ describe('printSlip', () => {
   });
   it('in Tauri desktop uses only the native Windows printer, never backend queues, an agent or browser print', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
-    vi.mocked(invoke).mockResolvedValue({ printed: true, printer: 'Windows default' });
     await printSlip(order, 'kitchen');
-    expect(invoke).toHaveBeenCalledWith('native_print', expect.any(Object));
+    expect(printOnThisPc).toHaveBeenCalledWith({ ...order, dailyToken: 'A-1 REPRINT' }, 'kitchen', undefined, expect.any(Function));
     expect(post).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(printOrder).not.toHaveBeenCalled();
@@ -64,7 +67,7 @@ describe('printSlip', () => {
 
   it('if native printing fails, never falls back to an agent or opens a browser dialog', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
-    vi.mocked(invoke).mockRejectedValue(new Error('Printer offline'));
+    vi.mocked(printOnThisPc).mockResolvedValue(false);
     await printSlip(order, 'kitchen');
     expect(post).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
