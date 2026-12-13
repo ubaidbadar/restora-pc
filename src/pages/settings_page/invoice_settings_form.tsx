@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react';
+import { Printer } from 'lucide-react';
 import api from '../../config/api';
 import SectionCard from '../../components/section_card';
-import Tabs from '../../ui/tabs';
+import type FormComponentProps from '../../types/form_component_props';
 import settingsSchema from '../../constants/settings_schema';
 import type Settings from '../../types/settings';
 import Form from '../../ui/form';
+import Button from '../../ui/button';
 import toast from '../../utils/toast';
 import InvoiceFields from './invoice_fields';
-import ReceiptPreview, { useInvoicePreviewOptions } from './receipt_preview';
+import ReceiptPreview, { useInvoicePreview, useInvoicePreviewOptions } from './receipt_preview';
 import SaveBar from './save_bar';
 
 const schema = settingsSchema.pick({ receipt: true });
@@ -17,63 +18,77 @@ interface InvoiceSettingsFormProps {
   onSaved: (settings: Settings) => void;
 }
 
-export default function InvoiceSettingsForm({ settings, onSaved }: InvoiceSettingsFormProps) {
-  const preview = useInvoicePreviewOptions();
-  const [details, setDetails] = useState(true);
-  const [revision, setRevision] = useState(0);
-  const panels = useRef<HTMLDivElement>(null);
-  const receiptDefaults = { ntn: '', strn: '', footer: '', showVerificationQr: false, ...settings.receipt };
+interface InvoiceSettingsContentProps {
+  props: FormComponentProps;
+  settings: Settings;
+  options: ReturnType<typeof useInvoicePreviewOptions>;
+}
 
-  const showPanel = (next: 'details' | 'preview') => {
-    setDetails(next === 'details');
-    if (panels.current && panels.current.getBoundingClientRect().top < 0) {
-      panels.current.scrollIntoView({ block: 'start' });
-    }
+function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsContentProps) {
+  const { html, printing, printSample } = useInvoicePreview(props.control, options, settings);
+
+  return (
+    <SectionCard
+      wide
+      title="Invoice settings"
+      description="Choose what appears on customer invoices across all branches. Restaurant name, logo and branch details are managed separately."
+      footer={
+        <>
+          <Button type="button" variant="secondary" icon={Printer} disabled={printing} aria-busy={printing} onClick={printSample}>
+            {printing ? 'Printing…' : 'Print sample'}
+          </Button>
+          <SaveBar control={props.control} loading={props.loading} error={props.error} />
+        </>
+      }
+    >
+      <div className="@container/invoice">
+        <div className="grid min-w-0 gap-6 @min-[44rem]/invoice:grid-cols-[minmax(0,1fr)_minmax(20rem,0.85fr)]">
+          <div className="min-w-0">
+            <InvoiceFields {...props} />
+          </div>
+          <div className="min-w-0">
+            <ReceiptPreview html={html} options={options} />
+          </div>
+        </div>
+      </div>
+    </SectionCard>
+  );
+}
+
+export default function InvoiceSettingsForm({ settings, onSaved }: InvoiceSettingsFormProps) {
+  const options = useInvoicePreviewOptions();
+  const receiptDefaults = {
+    ntn: '',
+    strn: '',
+    footer: '',
+    showVerificationQr: false,
+    ...settings.receipt,
   };
 
   return (
     <Form
-      key={`${settings.updatedAt}-${revision}`}
+      key={JSON.stringify(receiptDefaults)}
       schema={schema}
-      defaultValues={{ ...settings, receipt: receiptDefaults }}
+      defaultValues={{ receipt: receiptDefaults }}
       noValidate
       onSubmit={({ data, onSuccess, onError, onReset }) => {
         const receipt = Object.fromEntries(
           (Object.keys(receiptDefaults) as (keyof typeof receiptDefaults)[])
-            .filter((key) => data.receipt?.[key] !== receiptDefaults[key])
-            .map((key) => [key, data.receipt?.[key]]),
+            .filter(key => data.receipt?.[key] !== receiptDefaults[key])
+            .map(key => [key, data.receipt?.[key]]),
         );
         if (!Object.keys(receipt).length) return onReset();
 
         return api
           .patch('/settings', { receipt })
-          .then((res) => {
+          .then(res => {
             onSuccess('');
             toast.success('Settings saved');
             onSaved(res.data);
           })
           .catch(onError);
       }}
-      component={(props) => (
-        <div ref={panels} className="@container/settings">
-          <div className="sticky top-0 z-20 bg-canvas py-2 @min-[44rem]/settings:hidden">
-            <Tabs<'details' | 'preview'> name="invoice-panel" label="Invoice settings" fill wrap equal
-              className="[&_label]:px-1" value={details ? 'details' : 'preview'}
-              options={[{ value: 'details', label: 'Details' }, { value: 'preview', label: 'Preview' }]} onChange={showPanel} />
-          </div>
-          <div inert={props.loading} className="grid min-w-0 gap-6 @min-[44rem]/settings:grid-cols-[minmax(0,1fr)_minmax(20rem,0.85fr)]">
-            <div className={`min-w-0 @min-[44rem]/settings:block ${details ? '' : 'hidden'}`}>
-              <SectionCard title="Invoice settings" description="Choose what appears on customer invoices across all branches. Restaurant name, logo and branch details are managed separately.">
-                <InvoiceFields {...props} />
-              </SectionCard>
-            </div>
-            <div className={`min-w-0 @min-[44rem]/settings:block ${details ? 'hidden' : ''}`}>
-              <ReceiptPreview control={props.control} options={preview} />
-            </div>
-          </div>
-          <SaveBar control={props.control} loading={props.loading} error={props.error} discard={() => setRevision((value) => value + 1)} />
-        </div>
-      )}
+      component={props => <InvoiceSettingsContent props={props} settings={settings} options={options} />}
     />
   );
 }

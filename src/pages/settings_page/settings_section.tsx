@@ -1,26 +1,32 @@
 import useWorkplace from '../../hooks/useWorkplace';
 import useAuthStore from '../../store/auth_store';
 import InvoiceSettingsForm from './invoice_settings_form';
+import KitchenSettingsForm from './kitchen_settings_form';
 import SettingsForm, { type SettingsFormSectionName } from './settings_form';
 
-export type SettingsSectionName = SettingsFormSectionName | 'invoices';
+export type SettingsSectionName = SettingsFormSectionName | 'kitchen' | 'invoices';
 
 interface SettingsSectionProps {
   section: SettingsSectionName;
 }
 
-/**
- * Restaurant settings come straight from /me (no request); the name and logo come from the workplace.
- * Each settings page saves only its own group and updates the shared workplace settings.
- */
 export default function SettingsSection({ section }: SettingsSectionProps) {
   const { settings, restaurant } = useWorkplace()!;
   const values = { ...settings, restaurantName: restaurant.name, logo: restaurant.logo };
   const onSaved = useAuthStore.getState().setSettings;
+  const key = section === 'restaurant'
+    ? JSON.stringify([restaurant._id, restaurant.name, restaurant.logo])
+    : section === 'kitchen'
+      ? JSON.stringify([restaurant._id, settings.kitchen?.layout ?? 'standard'])
+      : section === 'invoices'
+        ? JSON.stringify([restaurant._id, settings.receipt ?? {}])
+        : JSON.stringify([restaurant._id, settings.taxByPaymentMethod]);
 
   if (section === 'invoices') {
-    return <InvoiceSettingsForm key={`${restaurant._id}-invoices`} settings={values} onSaved={onSaved} />;
+    return <InvoiceSettingsForm key={key} settings={values} onSaved={onSaved} />;
   }
-
-  return <SettingsForm key={`${restaurant._id}-${section}`} settings={values} section={section} onSaved={onSaved} />;
+  if (section === 'kitchen') {
+    return <KitchenSettingsForm key={key} settings={values} onSaved={onSaved} />;
+  }
+  return <SettingsForm key={key} settings={values} section={section} onSaved={onSaved} />;
 }
