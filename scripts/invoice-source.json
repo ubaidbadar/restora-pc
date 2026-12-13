@@ -5,7 +5,7 @@
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
     "pages/settings_page/receipt_preview.tsx": "16bbc6fa69ad1102264a32c2d6deb21aff8621968d9b43c4e9e13bae6ff58b9f",
     "pages/settings_page/settings_form.tsx": "202ccac9de41325a90d9792bea5a81387ed0d7cc5d72c855b569ec19253e426c",
-    "pages/settings_page/settings_form.test.tsx": "7186c08108a88f061274198d9eb9068f3904a854fd5c1a42891c2bdbbf915e66",
+    "pages/settings_page/settings_form.test.tsx": "dcac9c3f8b2b66dbe7d1b233576b2632eee854e04c40b8087f6a3e693fc2a219",
     "ui/tabs.tsx": "dc4791faa5e578c27c6a8a368a69da8337ecffa2ddae2cebbc15812a04c1ac3f",
     "utils/browser_paper_width.ts": "e58104b304c61261243e9003968ad35c73fbf222ce749e744dab9cd3934485c3",
     "utils/print_order.ts": "3b3121a61fc55d38980b3081528b25b35f0ff64ed42d043d45f88bdd296b65f2",
