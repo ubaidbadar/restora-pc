@@ -19,6 +19,7 @@ const files = [
   'pages/settings_page/kitchen_sample.ts',
   'pages/settings_page/print_preview_frame.tsx',
   'pages/settings_page/restaurant_fields.tsx',
+  'pages/settings_page/restaurant_tab.tsx',
   'pages/settings_page/save_bar.tsx',
   'pages/settings_page/settings_section.tsx',
   'pages/settings_page/settings_form.tsx',

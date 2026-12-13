@@ -1,31 +1,41 @@
 import can from '@shared/can';
 import { Navigate } from 'react-router';
 import PageHeader from '../../components/page_header';
+import useBreakpoint from '../../hooks/useBreakpoint';
 import useWorkplace from '../../hooks/useWorkplace';
-import PageTabs from '../../ui/page_tabs';
+import SettingsNav from './settings_nav';
 import SETTINGS_SECTIONS from './settings_sections';
 
-interface SettingsPageProps {
-  selected?: string;
-}
-
-/** Settings uses the same page tabs as Menu, with a route for each section. */
-export default function SettingsPage({ selected }: SettingsPageProps) {
+/**
+ * Settings, one section per address (/settings/staff). A desktop shows the sections in a column beside the open one;
+ * a phone or tablet shows them as a list (/settings), each opening as its own page with a way back. Leaving a section
+ * with unsaved changes asks first (LeaveGuard).
+ */
+export default function SettingsPage({ selected: picked }: { selected?: string }) {
   const workplace = useWorkplace();
-  const sections = SETTINGS_SECTIONS.filter(section =>
-    (!section.permission || can(workplace, section.permission)) &&
-    (!section.ownerOnly || workplace?.isPrimaryOwner),
-  );
-  const visible = sections.filter(section => !section.hidden);
-  const section = selected ? sections.find(candidate => candidate.value === selected) : visible[0];
+  const { lg } = useBreakpoint();
+  const sections = SETTINGS_SECTIONS.filter((section) => !section.permission || can(workplace, section.permission));
+  const section = sections.find((candidate) => candidate.value === picked);
 
-  if (!section) return <Navigate to="/settings" replace />;
+  // A section they may not open, or a desktop on /settings: the first one they may.
+  if ((picked && !section) || (!picked && lg)) return <Navigate to={`/settings/${sections[0]!.value}`} replace />;
+
+  if (!section) {
+    return (
+      <>
+        <PageHeader title="Settings" subtitle="Your restaurant, its branches and team, and your own account" />
+        <SettingsNav sections={sections} list />
+      </>
+    );
+  }
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Your restaurant, its branches and team, and your own account" />
-      <PageTabs label="Settings" options={visible.map(({ value, label }) => ({ value, label, to: '/settings/' + value }))} value={section.value} />
-      <div className="py-4">{section.content}</div>
+      <PageHeader title={lg ? 'Settings' : section.label} backTo={lg ? undefined : '/settings'} backLabel="Back to settings" />
+      <div className="flex gap-6">
+        {lg && <SettingsNav sections={sections} />}
+        <div className="min-w-0 flex-1">{section.content}</div>
+      </div>
     </>
   );
 }
