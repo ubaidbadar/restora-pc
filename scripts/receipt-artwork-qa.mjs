@@ -2,13 +2,14 @@
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 const require = createRequire(import.meta.url);
 const { chromium } = require('../.github/order-page-e2e/node_modules/playwright');
 const out = process.env.RESTORA_RECEIPT_QA_DIR;
 if (!out) throw new Error('RESTORA_RECEIPT_QA_DIR is required');
 await mkdir(out, { recursive: true });
-const server = await createServer({ configFile: false, server: { host: '127.0.0.1', port: 0, strictPort: true }, optimizeDeps: { entries: ['src/utils/print_order.ts', 'src/utils/receipt_document.ts'], include: ['react', 'qrcode'] } });
+const server = await createServer({ configFile: false, resolve: { alias: { '@shared': fileURLToPath(new URL('../shared', import.meta.url)) } }, server: { host: '127.0.0.1', port: 0, strictPort: true }, optimizeDeps: { entries: ['src/utils/print_order.ts', 'src/utils/receipt_document.ts'], include: ['react', 'qrcode'] } });
 await server.listen();
 let browser;
 try {
