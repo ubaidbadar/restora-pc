@@ -17,7 +17,7 @@ export default function SaveBar({ control, loading, error, discard }: SaveBarPro
   const actions = (
     <>
       {error ? <p role="alert" className="me-auto text-sm text-danger-700">{error}</p> : (
-        <p role="status" className="me-auto text-sm font-medium text-warning-800 @max-[26rem]/restaurant:sr-only">
+        <p role="status" className="me-auto text-sm font-medium text-warning-800 @max-[26rem]/settings:sr-only">
           {isDirty && (discard ? 'Unsaved changes' : 'You have unsaved changes')}
         </p>
       )}
