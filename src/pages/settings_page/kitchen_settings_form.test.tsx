@@ -18,6 +18,16 @@ it('previews all kitchen ticket states and saves only the kitchen layout', async
   const onSaved = vi.fn();
   vi.mocked(api.patch).mockResolvedValue({ data: saved });
   render(<KitchenSettingsForm settings={settings} onSaved={onSaved} />);
+  const card = screen.getByRole('heading', { name: 'Kitchen settings' }).closest('section')!;
+  const preview = screen.getByRole('region', { name: 'Kitchen slip preview' });
+  const settingsColumn = screen.getByRole('radio', { name: 'Light' }).closest('div.order-1')!;
+  expect(card.className).toContain('max-w-3xl');
+  expect(card.className).not.toContain('max-w-full');
+  expect(preview.parentElement!.className).toContain('@min-[44rem]/kitchen:order-1');
+  expect(settingsColumn.className).toContain('@min-[44rem]/kitchen:order-2');
+  expect(screen.queryByRole('heading', { name: 'Kitchen slip design' })).toBeNull();
+  expect(screen.queryByText('This style is used for kitchen tickets across all branches.')).toBeNull();
+  expect(screen.getByRole('combobox', { name: 'Sample ticket' }).closest('[aria-label="Kitchen slip preview"]')).toBeNull();
 
   const html = () => screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')!;
   expect(html()).toContain('class="standard new');

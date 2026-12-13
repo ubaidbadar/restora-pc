@@ -2,16 +2,12 @@ import { useState } from 'react';
 import { useWatch, type Control, type FieldValues } from 'react-hook-form';
 import type Order from '../../types/order';
 import type Settings from '../../types/settings';
-import { getBrowserPaperWidth, getReceiptLayout, setBrowserPaperWidth, setReceiptLayout, type BrowserPaperWidth, type ReceiptLayout } from '../../utils/browser_paper_width';
-import PAYMENT_LABELS from '../../constants/payment_labels';
-import PAYMENT_METHODS from '../../constants/payment_methods';
+import { getBrowserPaperWidth, getReceiptLayout, type BrowserPaperWidth } from '../../utils/browser_paper_width';
 import type PaymentMethod from '../../types/payment_method';
 import { buildPrintHtml, type ReceiptHeader } from '../../utils/print_order';
 import printSampleReceipt from '../../utils/print_sample_receipt';
 import useReceiptShortcut from '../../hooks/useReceiptShortcut';
 import toast from '../../utils/toast';
-import Tabs from '../../ui/tabs';
-import Select from '../../ui/select';
 import PrintPreviewFrame from './print_preview_frame';
 
 const EXAMPLE: Order = {
@@ -96,60 +92,16 @@ export function useInvoicePreview(
 
 interface ReceiptPreviewProps {
   html: string;
-  options: ReturnType<typeof useInvoicePreviewOptions>;
+  paper: BrowserPaperWidth;
 }
 
-export default function ReceiptPreview({ html, options }: ReceiptPreviewProps) {
+export default function ReceiptPreview({ html, paper }: ReceiptPreviewProps) {
   return (
     <section aria-label="Invoice preview" className="@container/preview min-w-0 rounded-card bg-surface shadow-card">
       <header className="border-b border-border p-3 @min-[23rem]/preview:px-4">
         <h3 className="text-heading text-ink">Invoice preview</h3>
       </header>
-      <div className="grid min-w-0 gap-3 border-b border-border p-3 @min-[23rem]/preview:p-4">
-        <Select
-          aria-label="Sample payment"
-          value={options.paymentMethod}
-          onChange={event => options.setPaymentMethod(event.target.value as PaymentMethod)}
-          options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))}
-        />
-        <div className="flex flex-wrap gap-2 [&_label]:px-1.5 [&_label]:text-[0.8125rem] @min-[22rem]/preview:[&_label]:px-2 @min-[22rem]/preview:[&_label]:text-sm">
-          <Tabs<BrowserPaperWidth>
-            name="invoice-preview-paper"
-            label="Paper width"
-            fill
-            wrap
-            className="grow"
-            value={options.paper}
-            options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
-            onChange={next => {
-              try {
-                setBrowserPaperWidth(next);
-                options.setPaper(next);
-              } catch {
-                toast.error('Could not save paper width.');
-              }
-            }}
-          />
-          <Tabs<ReceiptLayout>
-            name="invoice-preview-style"
-            label="Invoice style"
-            fill
-            wrap
-            className="grow"
-            value={options.layout}
-            options={[{ value: 'light', label: 'Light' }, { value: 'professional', label: 'Professional' }]}
-            onChange={next => {
-              try {
-                setReceiptLayout(next);
-                options.setLayout(next);
-              } catch {
-                toast.error('Could not save invoice style.');
-              }
-            }}
-          />
-        </div>
-      </div>
-      <PrintPreviewFrame html={html} paper={options.paper} title="Invoice preview" />
+      <PrintPreviewFrame html={html} paper={paper} title="Invoice preview" />
     </section>
   );
 }

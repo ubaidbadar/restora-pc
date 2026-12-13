@@ -16,6 +16,9 @@ it('saves restaurant details without changing invoice or kitchen settings', asyn
   const onSaved = vi.fn();
   vi.mocked(api.patch).mockResolvedValue({ data: saved });
   render(<SettingsForm section="restaurant" settings={settings} onSaved={onSaved} />);
+  const card = screen.getByRole('heading', { name: 'Restaurant details' }).closest('section')!;
+  expect(card.className).toContain('max-w-3xl');
+  expect(card.className).not.toContain('max-w-full');
 
   expect(screen.getByRole('textbox', { name: 'Restaurant name' })).toBeTruthy();
   expect(screen.queryByLabelText('NTN')).toBeNull();
