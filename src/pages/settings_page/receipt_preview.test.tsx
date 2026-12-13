@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import useAuthStore from '../../store/auth_store';
 import sampleMe from '../../test/sample_me';
 import { rollHeightMm } from '../../utils/print_order';
-import ReceiptPreview, { usePreviewOptions } from './receipt_preview';
+import ReceiptPreview, { useInvoicePreviewOptions } from './receipt_preview';
 import printOnThisPc from '../../utils/print_on_this_pc';
 
 vi.mock('../../utils/offline_db', () => ({ default: { get: vi.fn(async () => undefined), set: vi.fn(async () => undefined), clear: vi.fn(async () => undefined) } }));
@@ -13,7 +13,7 @@ vi.mock('../../utils/print_on_this_pc', () => ({ default: vi.fn(async () => true
 
 function Unsaved() {
   const { control } = useForm<FieldValues>({ defaultValues: { restaurantName: 'New name', logo: '', receipt: { footer: 'See you soon' }, taxByPaymentMethod: { cash: 16, bank: 5 } } });
-  return <ReceiptPreview control={control} options={usePreviewOptions()} />;
+  return <ReceiptPreview control={control} options={useInvoicePreviewOptions()} />;
 }
 
 describe('receipt preview', () => {
@@ -29,10 +29,10 @@ describe('receipt preview', () => {
   it('remembers the receipt style and intercepts Ctrl+P only while mounted', () => {
     const { unmount } = render(<Unsaved />);
     fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
-    const preview = screen.getByTitle('Receipt preview').getAttribute('srcdoc');
+    const preview = screen.getByTitle('Invoice preview').getAttribute('srcdoc');
     expect(preview).toContain('class="professional"');
     expect(preview).toContain('text-size-adjust: 100%');
-    const previewFrame = screen.getByTitle('Receipt preview') as HTMLIFrameElement;
+    const previewFrame = screen.getByTitle('Invoice preview') as HTMLIFrameElement;
     expect(previewFrame.contentDocument?.documentElement.style.overflow).toBe('hidden');
     expect(rollHeightMm(96)).toBe(27.4);
     expect(rollHeightMm(96.1)).toBe(27.5);
@@ -68,7 +68,7 @@ describe('receipt preview', () => {
 
   it('shows what is typed with the branch of this restaurant, on either paper', () => {
     render(<Unsaved />);
-    const html = () => screen.getByTitle('Receipt preview').getAttribute('srcdoc')!;
+    const html = () => screen.getByTitle('Invoice preview').getAttribute('srcdoc')!;
     expect(html()).toContain('New name');
     expect(html()).toContain('See you soon');
     expect(html()).toContain('Tax (16%)');
@@ -76,7 +76,7 @@ describe('receipt preview', () => {
     expect(html()).toContain('Tax (5%)');
     expect(html()).toMatch(/bank/i);
     expect(html()).toContain('Main');
-    const preview = screen.getByTitle('Receipt preview');
+    const preview = screen.getByTitle('Invoice preview');
     expect(preview.style.width).toBe('80mm');
     expect(html()).not.toContain(' narrow"');
     fireEvent.click(screen.getByRole('radio', { name: '58 mm' }));
