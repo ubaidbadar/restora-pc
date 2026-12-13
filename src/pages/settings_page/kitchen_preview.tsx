@@ -6,12 +6,11 @@ import type { KitchenLayout } from '@shared/restaurant_settings';
 import Button from '../../ui/button';
 import Tabs from '../../ui/tabs';
 import SectionCard from '../../components/section_card';
-import { getBrowserPaperWidth, setBrowserPaperWidth, type BrowserPaperWidth } from '../../utils/browser_paper_width';
+import type { BrowserPaperWidth } from '../../utils/browser_paper_width';
 import { buildKitchenPrintHtml } from '../../utils/kitchen_print';
-import { printDocument } from '../../utils/print_order';
+import printSampleKitchen from '../../utils/print_sample_kitchen';
 import PrintPreviewFrame from './print_preview_frame';
 import useReceiptShortcut from '../../hooks/useReceiptShortcut';
-import toast from '../../utils/toast';
 
 type TicketSample = 'new' | 'updated' | 'cancelled';
 
@@ -70,7 +69,7 @@ function sampleOrder(ticket: TicketSample, createdAt: string): Order {
 
 /** The selected kitchen layout, with sample New, Updated and Cancelled tickets. */
 export default function KitchenPreview({ control }: { control: Control<FieldValues> }) {
-  const [paper, setPaper] = useState<BrowserPaperWidth>(getBrowserPaperWidth);
+  const [paper, setPaper] = useState<BrowserPaperWidth>('80');
   const [ticket, setTicket] = useState<TicketSample>('new');
   const [openedAt] = useState(() => new Date().toISOString());
   const selectedLayout = useWatch({ control, name: 'kitchen.layout' });
@@ -78,7 +77,7 @@ export default function KitchenPreview({ control }: { control: Control<FieldValu
   const order = sampleOrder(ticket, openedAt);
   const html = buildKitchenPrintHtml(order, paper === '58' ? 32 : 48, layout);
 
-  const printSample = () => printDocument(html, paper);
+  const printSample = () => printSampleKitchen({ html, paper, order, layout });
   useReceiptShortcut(printSample);
 
   return (
@@ -124,14 +123,7 @@ export default function KitchenPreview({ control }: { control: Control<FieldValu
           wrap
           value={paper}
           options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
-          onChange={width => {
-            try {
-              setBrowserPaperWidth(width);
-              setPaper(width);
-            } catch {
-              toast.error('Could not save paper width.');
-            }
-          }}
+          onChange={setPaper}
         />
       </div>
       <PrintPreviewFrame html={html} paper={paper} title="Kitchen slip preview" />
