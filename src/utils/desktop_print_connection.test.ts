@@ -6,12 +6,14 @@ import sampleMe from '../test/sample_me';
 import useAuthStore from '../store/auth_store';
 import { connectDesktopPrinting, desktopPrintScope, pollDesktopPrinting } from './desktop_print_connection';
 import type Order from '../types/order';
+import { prepareKitchenDocument } from './receipt_document';
 const client = vi.hoisted(() => ({ post: vi.fn(), put: vi.fn(), get: vi.fn() }));
 const storage = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('axios', () => ({ default: { create: () => client, isAxiosError: (e: unknown) => !!(e as { isAxiosError?: boolean })?.isAxiosError } }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('../config/api', () => ({ default: { post: vi.fn(), patch: vi.fn() } }));
 vi.mock('./offline_db', () => ({ default: { get: vi.fn(async (key: string) => storage.get(key)), set: vi.fn(async (key: string, value: unknown) => { storage.set(key, value); return key; }), clear: vi.fn() } }));
+vi.mock('./receipt_document', () => ({ prepareKitchenDocument: vi.fn(), prepareReceiptDocument: vi.fn() }));
 const printer = { systemName: 'Kitchen', label: 'Kitchen', prints: ['kitchen'], categoryIds: [], width: 32, copies: 2, present: true };
 const order = { _id: 'o1', dailyToken: 1, branchId: 'b1', type: 'takeaway', status: 'new', createdAt: '2026-12-13T09:00:00.000Z', items: [{ itemId: 'd1', name: 'Karahi', qty: 1, price: 100 }] } as Order;
 const job = { _id: 'job1', printer: 'Kitchen', kind: 'kitchen', orderKey: 'stable-key', width: 32, copies: 2, order, header: {} };
@@ -30,11 +32,16 @@ async function connect() {
   client.post.mockClear();
   return desktopPrintScope();
 }
-beforeEach(() => { vi.resetAllMocks(); storage.clear(); });
+beforeEach(() => {
+  vi.resetAllMocks();
+  storage.clear();
+  vi.mocked(prepareKitchenDocument).mockResolvedValue({ html: '<!doctype html><html><body>Kitchen</body></html>', heightMm: 120 });
+});
 describe('cloud print queue', () => {
   it('submits exact destination and Windows paper width before acknowledging', async () => {
     const scope = await connect();
     await pollDesktopPrinting(scope, () => true);
+    expect(prepareKitchenDocument).toHaveBeenCalledWith(order, 32, 'standard');
     expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({ orderKey: 'stable-key', branchId: 'b1', printer: 'Kitchen', width: 32, copies: 1 }) });
     expect(client.post).toHaveBeenCalledWith('/jobs/job1', { status: 'printed' }, expect.objectContaining({ headers: { Authorization: 'Bearer desktop-token' } }));
     expect(vi.mocked(invoke).mock.invocationCallOrder.at(-1)).toBeLessThan(client.post.mock.invocationCallOrder[0]!);
