@@ -84,24 +84,26 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
         <div className="grid min-w-0 gap-6 @min-[40rem]/kitchen:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
           <div className="min-w-0">
             <div className="flex flex-col gap-4">
-              <Tabs<KitchenLayout>
-                name={field.name}
-                label="Kitchen slip style"
-                fill
-                wrap
-                value={layout}
-                options={[{ value: 'standard', label: 'Standard' }, { value: 'lite', label: 'Light' }]}
-                onChange={field.onChange}
-              />
-              <Tabs<BrowserPaperWidth>
-                name="kitchen-preview-paper"
-                label="Paper width"
-                fill
-                wrap
-                value={options.paper}
-                options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
-                onChange={options.setPaper}
-              />
+              <div className="flex min-w-0 gap-2 [&_label]:px-1.5 [&_label]:text-[0.8125rem]">
+                <Tabs<KitchenLayout>
+                  name={field.name}
+                  label="Kitchen slip style"
+                  fill
+                  className="grow"
+                  value={layout}
+                  options={[{ value: 'standard', label: 'Standard' }, { value: 'lite', label: 'Light' }]}
+                  onChange={field.onChange}
+                />
+                <Tabs<BrowserPaperWidth>
+                  name="kitchen-preview-paper"
+                  label="Paper width"
+                  fill
+                  className="grow"
+                  value={options.paper}
+                  options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
+                  onChange={options.setPaper}
+                />
+              </div>
               <Select
                 aria-label="Sample ticket"
                 value={options.ticket}
