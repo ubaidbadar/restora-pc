@@ -17,7 +17,7 @@ import Button from '../../ui/button';
 import Select from '../../ui/select';
 import Tabs from '../../ui/tabs';
 import toast from '../../utils/toast';
-import KitchenPreview, { type KitchenPreviewOptions } from './kitchen_preview';
+import KitchenPreview from './kitchen_preview';
 import SaveBar from './save_bar';
 
 const schema = settingsSchema.pick({ kitchen: true });
@@ -27,9 +27,17 @@ interface KitchenSettingsFormProps {
   onSaved: (settings: Settings) => void;
 }
 
+interface KitchenSettingsOptions {
+  paper: BrowserPaperWidth;
+  setPaper: (paper: BrowserPaperWidth) => void;
+  ticket: TicketSample;
+  setTicket: (ticket: TicketSample) => void;
+  openedAt: string;
+}
+
 interface KitchenSettingsContentProps {
   props: FormComponentProps;
-  options: KitchenPreviewOptions & { openedAt: string };
+  options: KitchenSettingsOptions;
 }
 
 function useKitchenPreviewOptions() {
