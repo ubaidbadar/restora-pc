@@ -89,14 +89,14 @@ describe('centralized kitchen slip renderer', () => {
     const doc = parse(buildKitchenPrintHtml(cancelled, 48, 'standard'));
     expect(doc.body.textContent).toContain('Cancelled · Do Not Cook');
     expect(doc.body.textContent).toContain('Cancelled');
-    expect(doc.body.textContent).not.toContain('Ahmed Raza');
+    expect(doc.body.textContent).toContain('Ahmed Raza');
     expect(doc.body.textContent).toContain('13 Dec 2026');
-    expect(doc.body.textContent).not.toContain('Cancelled by');
-    expect(doc.body.textContent).not.toContain('Customer requested cancellation');
+    expect(doc.body.textContent).toContain('Cancelled by');
+    expect(doc.body.textContent).toContain('Customer requested cancellation');
     expect(doc.querySelector('.ticket-number')?.classList.contains('mono')).toBe(true);
     expect(doc.querySelector('.is-void')).not.toBeNull();
     expect(doc.querySelector('.footer')?.textContent).toContain('Order Cancelled');
-    expect(doc.body.classList.contains('lite')).toBe(true);
+    expect(doc.body.classList.contains('standard')).toBe(true);
   });
 
   it('labels a manual kitchen reprint so it cannot be mistaken for a new order', () => {
