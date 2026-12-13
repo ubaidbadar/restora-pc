@@ -6,7 +6,6 @@ import type Order from '../types/order';
 import type OrderItem from '../types/order_item';
 import formatDate from './format_date';
 import formatTime from './format_time';
-import lineDetails from './line_details';
 
 type TicketEvent = 'new' | 'updated' | 'cancelled' | 'reprint';
 type ItemState = 'new' | 'cancel' | 'sent' | 'plain';
@@ -86,38 +85,26 @@ function rowHtml(row: KitchenRow, event: TicketEvent) {
       : state === 'cancel' && event !== 'cancelled'
         ? '<span class="diff-tag diff-tag--void">Cancel</span>'
         : '';
-  const details = lineDetails(item);
+  const name = itemName(item) + (item.sizeName ? ' (' + item.sizeName + ')' : '');
+  const details = [
+    item.includes?.map(part => (part.qty > 1 ? part.qty + '× ' : '') + part.name + (part.sizeName ? ' (' + part.sizeName + ')' : '')).join(', '),
+    item.addons?.map(addon => addon.name).join(', '),
+  ].filter(Boolean).join(' · ');
   const note = item.note?.trim();
+  const itemHeading = badge
+    ? '<div class="item-head"><span class="item-name">' + typed(name) + '</span>' + badge + '</div>'
+    : '<div class="item-name">' + typed(name) + '</div>';
   return '<tr class="' + classes + '">' +
     '<td class="item-qty mono">' + quantity + '</td>' +
-    '<td><div class="item-head"><span class="item-name">' + typed(itemName(item)) + '</span>' + badge + '</div>' +
+    '<td>' + itemHeading +
     (details ? '<div class="item-mod">' + typed(details) + '</div>' : '') +
     (note ? '<div class="item-note">“' + typed(note) + '”</div>' : '') +
     (state === 'sent' ? '<div class="item-mod">Already sent</div>' : '') +
     '</td></tr>';
 }
 
-function humanize(value: string) {
-  return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
-}
-
-function details(order: Order, event: TicketEvent): [string, string][] {
-  const entries: [string, string][] = [];
-  if (order.customer?.name) entries.push(['Customer', order.customer.name]);
-  if (order.type === 'delivery') {
-    const address = [order.area, order.address].filter(Boolean).join(', ');
-    if (address) entries.push(['Address', address]);
-  }
-  if (order.rider) entries.push(['Rider', order.rider]);
-  if (event === 'cancelled' && order.cancellation?.byName) entries.push(['Cancelled by', order.cancellation.byName]);
-  if (event === 'cancelled') {
-    const reason = [
-      order.cancellation?.reason ? humanize(order.cancellation.reason) : '',
-      order.cancellation?.note ?? '',
-    ].filter(Boolean).join(' · ');
-    if (reason) entries.push(['Reason', reason]);
-  }
-  return entries;
+function details(order: Order): [string, string][] {
+  return order.customer?.name ? [['Customer', order.customer.name]] : [];
 }
 
 function safeDate(value: string) {
@@ -141,6 +128,7 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
   const paperMm = width === 32 ? 58 : 80;
   const token = typed(baseToken(order));
   const where = [ORDER_TYPE_LABELS[order.type], order.tableName && 'Table ' + order.tableName].filter(Boolean).join(' · ');
+  const liteWhere = order.type === 'dine_in' ? (order.tableName ? 'Table ' + order.tableName : ORDER_TYPE_LABELS[order.type]) : ORDER_TYPE_LABELS[order.type];
   const dateValue = event === 'cancelled'
     ? order.cancellation?.at ?? order.updatedAt ?? order.createdAt
     : event === 'updated'
@@ -148,7 +136,7 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
       : order.createdAt;
   const dateLabel = event === 'cancelled' ? 'Cancelled' : event === 'updated' ? 'Updated' : 'Date';
   const dateTime = safeDate(dateValue);
-  const detailLines = details(order, event).map(([label, value]) =>
+  const detailLines = details(order).map(([label, value]) =>
     '<div class="meta-line"><span>' + escape(label) + '</span><span class="meta-value">' + typed(value) + '</span></div>'
   ).join('');
   const rows = event === 'updated'
@@ -164,7 +152,7 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
       '<section class="meta-section"><div class="ticket-row"><span class="ticket-number mono">' + token + '</span><span class="order-badge">' + typed(where) + '</span></div>' +
       '<div class="meta-line"><span>' + dateLabel + '</span><span class="meta-value mono">' + dateTime + '</span></div>' + detailLines + '</section>'
     : '<header class="header"><div class="header-top"><h1 class="order-number mono">' + token + '</h1><span class="status-pill ' + statusClass + '">' + status + '</span></div>' +
-      '<div class="header-meta"><span>' + typed(where) + '</span><span class="header-datetime mono">' + dateTime + '</span></div>' + detailLines + '</header>';
+      '<div class="header-meta"><span>' + typed(liteWhere) + '</span><span class="header-datetime mono">' + dateTime + '</span></div></header>';
 
   const css = [
     '@font-face{font-family:"Plus Jakarta Sans";font-weight:200 800;src:url("' + jakarta + '") format("woff2")}',
@@ -185,7 +173,7 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
     '.ticket-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}',
     '.ticket-number{font-size:22px;font-weight:800;line-height:1;letter-spacing:-.02em}',
     '.order-badge{font-size:12px;font-weight:800;line-height:1.1;text-align:right}',
-    '.meta-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:3px;font-size:10px;line-height:1.35;color:#333}',
+    '.meta-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:10px;line-height:1.35;color:#333}',
     '.meta-value{font-weight:600;color:#111;text-align:right;overflow-wrap:anywhere}',
     '.items-section{padding-top:10px}',
     '.items-table{width:100%;border-collapse:collapse;table-layout:fixed}',
