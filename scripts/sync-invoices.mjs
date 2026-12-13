@@ -19,6 +19,8 @@ const files = [
   'pages/settings_page/settings_form.tsx',
   'pages/settings_page/settings_form.test.tsx',
   'ui/tabs.tsx',
+  'ui/select.tsx',
+  'pages/settings_page/receipt_preview.test.tsx',
   'utils/browser_paper_width.ts',
   'utils/print_order.ts',
   'utils/payment_breakdown.ts',

@@ -123,3 +123,17 @@ it('saves QR verification and local print preferences only when submitted', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/settings', { receipt: { showVerificationQr: true } }));
 });
+
+it('uses the desktop dropdown and saves device defaults without a settings request', async () => {
+  const settings = { ...sampleMe().workplace!.settings, restaurantName: 'Test Grill' };
+  render(<SettingsForm section="restaurant" settings={settings} onSaved={vi.fn()} />);
+  const kind = screen.getByRole('combobox', { name: 'Print preview type' });
+  fireEvent.change(kind, { target: { value: 'kitchen' } });
+  expect(screen.getByTitle('Kitchen slip preview')).toBeTruthy();
+  fireEvent.change(kind, { target: { value: 'invoice' } });
+  fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
+  expect(localStorage.getItem('restora-receipt-layout')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(localStorage.getItem('restora-receipt-layout')).toBe('professional'));
+  expect(api.patch).not.toHaveBeenCalled();
+});

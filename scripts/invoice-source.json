@@ -1,16 +1,16 @@
 {
   "repository": "ubaidbadar/restora-web",
-  "commit": "bc3e36eefc7db0a9fede90cab5f1eaf813f66091",
+  "commit": "35f3e620b32612f2c80633c0a0b9d9084728550e",
   "hashes": {
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
-    "pages/settings_page/receipt_preview.tsx": "b5030fd8ce0b02a257845a183b7cfca5e32133eaea892a20c6cf430982feff5d",
+    "pages/settings_page/receipt_preview.tsx": "8865401cd9be497f5ea30eef22c93c2bac0b02c9d781d791140de42123b76d4b",
     "pages/settings_page/kitchen_sample.ts": "923f92c2cdfa9852e031ce30015411a40cda910ea352cb700c5bf3d7ab0fe859",
     "pages/settings_page/print_preview_frame.tsx": "57f24cdff5a7d28a2b076786f30adb7ed642e0a764b978ad552c1f120257dece",
-    "pages/settings_page/restaurant_fields.tsx": "ced78c3a479f9a772e021f12c9069c2a68108ba84fe6c392e80b0d834f35608a",
-    "pages/settings_page/save_bar.tsx": "f5866210610516f3b67253a803ef7c471aa7093384f147f923f6dbd438b3205c",
+    "pages/settings_page/restaurant_fields.tsx": "7be63ec252ec0ca609d36d90858c2e11b93b4afcdb67419f3ba717ea2e64ffa8",
+    "pages/settings_page/save_bar.tsx": "423dabc15855af52e4c9d9f67dbe461417b30eb9a6f5b934b037eaa7eed042de",
     "pages/settings_page/settings_section.tsx": "d94a80637ad5ed5da18c34af5bb95b9fe7236e3a24eeddf0d4ba80cd503fea0b",
-    "pages/settings_page/settings_form.tsx": "564f7ec6fa6ab2118baed1102345426a146aa26134afd8943606e0ce6c4ac751",
-    "pages/settings_page/settings_form.test.tsx": "a567294c4a801974fda17435acd759d8635de19466d4d83611bb21143499e890",
+    "pages/settings_page/settings_form.tsx": "4a8baf40043c2678a21d78d20e78dc3973ffe20f43967293d1e7441eb2515615",
+    "pages/settings_page/settings_form.test.tsx": "51151f9936ffda2a7f209de65f5543a6e6200c8a89d3b0da17d0bfb8f09d3ea5",
     "ui/tabs.tsx": "dc4791faa5e578c27c6a8a368a69da8337ecffa2ddae2cebbc15812a04c1ac3f",
     "utils/browser_paper_width.ts": "e58104b304c61261243e9003968ad35c73fbf222ce749e744dab9cd3934485c3",
     "utils/print_order.ts": "415af7abb1c67ccbcbd83ebab3813be9960af69637b8d99aaf157f670715f0f0",
@@ -20,6 +20,8 @@
     "utils/invoice/jetbrains-mono.woff2": "18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e",
     "utils/invoice/jetbrains-mono-LICENSE.txt": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b",
     "utils/invoice/plus-jakarta-sans.woff2": "153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79",
-    "utils/invoice/plus-jakarta-sans-LICENSE.txt": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af"
+    "utils/invoice/plus-jakarta-sans-LICENSE.txt": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af",
+    "ui/select.tsx": "e6016ef27b0e0e84f663d54a7fb2b2b3236f1e7eee8871272770ea353393ef10",
+    "pages/settings_page/receipt_preview.test.tsx": "5343eba1d5c102bb89f5723e5d7de185cd78c8835eeee1f753bd819c786460fd"
   }
 }
