@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - dev
     paths:
       - .github/workflows/store-deploy.yml
       - .github/workflows/tauri-windows.yml
@@ -32,6 +33,7 @@ jobs:
     uses: ./.github/workflows/tauri-windows.yml
 
   msix:
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     needs: verify
     runs-on: windows-latest
     steps:
