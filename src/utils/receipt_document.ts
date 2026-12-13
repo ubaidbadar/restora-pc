@@ -1,4 +1,6 @@
 import type Order from '../types/order';
+import type { KitchenLayout } from '@shared/restaurant_settings';
+import { buildKitchenPrintHtml } from './kitchen_print';
 import { buildPrintHtml, mountPrintFrame, type ReceiptHeader } from './print_order';
 import toast from './toast';
 
@@ -40,19 +42,27 @@ async function embeddedLogo(source: string | undefined, bytes?: number[]): Promi
   }
 }
 
-/** Prepare a self-contained HTML receipt for the native WebView2 print engine. */
-export async function prepareReceiptDocument(order: Order, width: 32 | 48, header: ReceiptHeader, logoData?: number[]): Promise<{ html: string; heightMm: number }> {
-  const logo = await embeddedLogo(header.logo, logoData).catch(() => undefined);
-  if (header.logo && !logo) toast.warning('The logo could not be loaded, so the receipt prints without it.');
-  const html = buildPrintHtml(order, 'receipt', width, { ...header, logo });
+async function preparePrintDocument(html: string, width: 32 | 48): Promise<{ html: string; heightMm: number }> {
   const { frame, ready } = mountPrintFrame(html, width === 32 ? '58' : '80');
   try {
     const { doc, heightMm } = await ready;
     const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; font-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">';
     const embedded = '<!doctype html>' + doc.documentElement.outerHTML.replace('<head>', '<head>' + policy);
-    if (new TextEncoder().encode(embedded).length > 1_800_000) throw new Error('Embedded receipt document is too large');
+    if (new TextEncoder().encode(embedded).length > 1_800_000) throw new Error('Embedded print document is too large');
     return { html: embedded, heightMm };
   } finally {
     frame.remove();
   }
+}
+
+/** Prepare a self-contained HTML receipt for the native WebView2 print engine. */
+export async function prepareReceiptDocument(order: Order, width: 32 | 48, header: ReceiptHeader, logoData?: number[]): Promise<{ html: string; heightMm: number }> {
+  const logo = await embeddedLogo(header.logo, logoData).catch(() => undefined);
+  if (header.logo && !logo) toast.warning('The logo could not be loaded, so the receipt prints without it.');
+  return preparePrintDocument(buildPrintHtml(order, 'receipt', width, { ...header, logo }), width);
+}
+
+/** Prepare the same centralized kitchen HTML used by browser preview and browser printing. */
+export async function prepareKitchenDocument(order: Order, width: 32 | 48, layout: KitchenLayout = 'standard'): Promise<{ html: string; heightMm: number }> {
+  return preparePrintDocument(buildKitchenPrintHtml(order, width, layout), width);
 }
