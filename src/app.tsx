@@ -27,6 +27,7 @@ import ReservationsPage from './pages/reservations_page';
 import ResetPasswordPage from './pages/reset_password_page';
 import RestaurantsPage from './pages/restaurants_page';
 import SettingsPage from './pages/settings_page';
+import SETTINGS_SECTIONS from './pages/settings_page/settings_sections';
 import SignupPage from './pages/signup_page';
 import TableMenuPage from './pages/table_menu_page';
 import TablesPage from './pages/tables_page';
@@ -146,7 +147,11 @@ const routes: RouteObject[] = [
                 handle: { web: true } satisfies RouteAccess,
                 children: [
                   { path: 'settings', element: <SettingsPage /> },
-                  { path: 'settings/:section', element: <SettingsPage /> },
+                  ...SETTINGS_SECTIONS.map(({ value }) => ({
+                    path: `settings/${value}`,
+                    element: <SettingsPage selected={value} />,
+                  })),
+                  { path: 'settings/*', element: <Navigate to="/settings" replace /> },
                 ],
               },
               { path: 'more', element: <MorePage /> },
