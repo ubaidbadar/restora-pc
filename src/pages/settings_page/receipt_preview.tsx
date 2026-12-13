@@ -1,7 +1,7 @@
 import { Printer } from 'lucide-react';
 import Tabs from '../../ui/tabs';
 import Button from '../../ui/button';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useWatch, type Control, type FieldValues } from 'react-hook-form';
 import type Order from '../../types/order';
 import { getBrowserPaperWidth, getReceiptLayout, setBrowserPaperWidth, setReceiptLayout, type BrowserPaperWidth, type ReceiptLayout } from '../../utils/browser_paper_width';
@@ -11,9 +11,10 @@ import type PaymentMethod from '../../types/payment_method';
 import Select from '../../ui/select';
 import useReceiptShortcut from '../../hooks/useReceiptShortcut';
 import toast from '../../utils/toast';
-import { buildPrintHtml, fitReceiptLogo, receiptReady, rollHeightMm } from '../../utils/print_order';
+import { buildPrintHtml } from '../../utils/print_order';
 import printSampleReceipt from '../../utils/print_sample_receipt';
 import SectionCard from '../../components/section_card';
+import PrintPreviewFrame from './print_preview_frame';
 
 /** An example bill to judge the layout with. It is always labelled SAMPLE. */
 const EXAMPLE: Order = {
@@ -39,68 +40,6 @@ const EXAMPLE: Order = {
   createdAt: '',
   // Shaped like a real code so the QR takes its real room, and readable as an example if scanned.
   verificationCode: 'EXAMPLE_NOT_A_REAL_QR_',
-};
-
-const ReceiptFrame = ({ html, paper }: { html: string; paper: BrowserPaperWidth }) => {
-  const frameRef = useRef<HTMLIFrameElement>(null);
-  useEffect(() => {
-    const frame = frameRef.current!;
-    let observer: ResizeObserver | undefined;
-    let animationFrame = 0;
-    const measure = () => {
-      observer?.disconnect();
-      cancelAnimationFrame(animationFrame);
-      const body = frame.contentDocument?.body;
-      if (!body) return;
-      const fit = () => {
-        const container = frame.parentElement!;
-        const width = container.getBoundingClientRect().width;
-        if (!width) return;
-        fitReceiptLogo(body.ownerDocument);
-        const bounds = body.getBoundingClientRect();
-        if (!bounds.width || !bounds.height) return;
-        // Only magnify the isolated preview. Its contents still lay out at the physical roll width.
-        const scale = width / bounds.width;
-        const height = rollHeightMm(bounds.height) * 96 / 25.4;
-        frame.style.height = `${height}px`;
-        frame.style.transform = `scale(${scale})`;
-        container.style.height = `${Math.ceil(height * scale)}px`;
-      };
-      const scheduleFit = () => {
-        if (!frame.isConnected || frame.contentDocument?.body !== body) return;
-        cancelAnimationFrame(animationFrame);
-        animationFrame = requestAnimationFrame(fit);
-      };
-      scheduleFit();
-      void receiptReady(body.ownerDocument).then(scheduleFit);
-      if (typeof ResizeObserver !== 'undefined') {
-        observer = new ResizeObserver(scheduleFit);
-        // Only the available width changes after the document and fonts load.
-        observer.observe(frame.previousElementSibling!);
-      }
-    };
-
-    frame.addEventListener('load', measure);
-    measure();
-    return () => {
-      frame.removeEventListener('load', measure);
-      observer?.disconnect();
-      cancelAnimationFrame(animationFrame);
-    };
-  }, [paper]);
-  return (
-    <div className="w-full overflow-hidden rounded-b-card">
-      <div aria-hidden="true" className="h-0 w-full" />
-      <iframe
-        ref={frameRef}
-        style={{ display: 'block', border: 0, width: paper + 'mm', maxWidth: 'none', transformOrigin: 'top left', pointerEvents: 'none' }}
-        title="Receipt preview"
-        tabIndex={-1}
-        sandbox="allow-same-origin"
-        srcDoc={html}
-      />
-    </div>
-  );
 };
 
 /** The customer receipt as the form stands, saved or not. */
@@ -169,7 +108,7 @@ export default function ReceiptPreview({ control }: { control: Control<FieldValu
           />
         </div>
       </div>
-      <ReceiptFrame html={html} paper={paper} />
+      <PrintPreviewFrame html={html} paper={paper} title="Receipt preview" />
     </SectionCard>
   );
 }
