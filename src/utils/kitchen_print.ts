@@ -103,8 +103,22 @@ function rowHtml(row: KitchenRow, event: TicketEvent) {
     '</td></tr>';
 }
 
-function details(order: Order): [string, string][] {
-  return order.customer?.name ? [['Customer', order.customer.name]] : [];
+function humanize(value: string) {
+  return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
+}
+
+function details(order: Order, event: TicketEvent): [string, string][] {
+  const entries: [string, string][] = [];
+  if (order.customer?.name) entries.push(['Customer', order.customer.name]);
+  if (event === 'cancelled' && order.cancellation?.byName) entries.push(['Cancelled by', order.cancellation.byName]);
+  if (event === 'cancelled') {
+    const reason = [
+      order.cancellation?.reason ? humanize(order.cancellation.reason) : '',
+      order.cancellation?.note ?? '',
+    ].filter(Boolean).join(' · ');
+    if (reason) entries.push(['Reason', reason]);
+  }
+  return entries;
 }
 
 function safeDate(value: string) {
@@ -138,7 +152,7 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
         : order.createdAt;
   const dateLabel = event === 'cancelled' ? 'Cancelled' : event === 'updated' ? 'Updated' : event === 'reprint' ? 'Reprinted' : 'Date';
   const dateTime = safeDate(dateValue);
-  const detailLines = details(order).map(([label, value]) =>
+  const detailLines = details(order, event).map(([label, value]) =>
     '<div class="meta-line"><span>' + escape(label) + '</span><span class="meta-value">' + typed(value) + '</span></div>'
   ).join('');
   const rows = event === 'updated'
