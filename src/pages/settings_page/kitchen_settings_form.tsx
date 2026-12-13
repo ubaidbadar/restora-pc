@@ -14,6 +14,7 @@ import settingsSchema from '../../constants/settings_schema';
 import type Settings from '../../types/settings';
 import Form from '../../ui/form';
 import Button from '../../ui/button';
+import Select from '../../ui/select';
 import Tabs from '../../ui/tabs';
 import toast from '../../utils/toast';
 import KitchenPreview, { type KitchenPreviewOptions } from './kitchen_preview';
@@ -60,7 +61,6 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
 
   return (
     <SectionCard
-      wide
       title="Kitchen settings"
       description="Choose the kitchen slip style and check how new, updated and cancelled tickets will print."
       footer={
@@ -74,23 +74,40 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
     >
       <div className="@container/kitchen">
         <div className="grid min-w-0 gap-6 @min-[44rem]/kitchen:grid-cols-[minmax(0,1fr)_minmax(20rem,0.85fr)]">
-          <div className="flex min-w-0 flex-col gap-4">
-            <div>
-              <h3 className="text-heading text-ink">Kitchen slip design</h3>
-              <p className="mt-1 text-sm text-muted">This style is used for kitchen tickets across all branches.</p>
-            </div>
-            <Tabs<KitchenLayout>
-              name={field.name}
-              label="Kitchen slip style"
-              fill
-              wrap
-              value={layout}
-              options={[{ value: 'standard', label: 'Standard' }, { value: 'lite', label: 'Light' }]}
-              onChange={field.onChange}
-            />
+          <div className="min-w-0 order-2 @min-[44rem]/kitchen:order-1">
+            <KitchenPreview html={html} paper={options.paper} />
           </div>
-          <div className="min-w-0">
-            <KitchenPreview html={html} options={options} />
+          <div className="min-w-0 order-1 @min-[44rem]/kitchen:order-2">
+            <div className="flex flex-col gap-4">
+              <Tabs<KitchenLayout>
+                name={field.name}
+                label="Kitchen slip style"
+                fill
+                wrap
+                value={layout}
+                options={[{ value: 'standard', label: 'Standard' }, { value: 'lite', label: 'Light' }]}
+                onChange={field.onChange}
+              />
+              <Select
+                aria-label="Sample ticket"
+                value={options.ticket}
+                onChange={event => options.setTicket(event.target.value as TicketSample)}
+                options={[
+                  { value: 'new', label: 'New' },
+                  { value: 'updated', label: 'Updated' },
+                  { value: 'cancelled', label: 'Cancelled' },
+                ]}
+              />
+              <Tabs<BrowserPaperWidth>
+                name="kitchen-preview-paper"
+                label="Paper width"
+                fill
+                wrap
+                value={options.paper}
+                options={[{ value: '80', label: '80 mm' }, { value: '58', label: '58 mm' }]}
+                onChange={options.setPaper}
+              />
+            </div>
           </div>
         </div>
       </div>
