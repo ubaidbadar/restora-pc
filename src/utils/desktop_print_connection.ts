@@ -171,7 +171,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
           ? await prepareReceiptDocument(job.order, width, header, logoData)
           : await prepareKitchenDocument(job.order, width, kitchenLayout);
         if (!current()) break;
-        await invoke('native_print', { request: { ...job, branchId: linked.branchId, width, copies: 1, receiptDocument } });
+        await invoke('native_print', { request: { ...job, branchId: linked.branchId, width, copies: 1, receiptDocument: printDocument } });
       } catch {
         continue;
       }
