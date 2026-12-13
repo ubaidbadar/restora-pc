@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useWatch, type Control, type FieldValues } from 'react-hook-form';
+import { useController, type Control, type FieldValues } from 'react-hook-form';
 import { Printer } from 'lucide-react';
 import type Order from '../../types/order';
 import type { KitchenLayout } from '@shared/restaurant_settings';
@@ -73,7 +73,8 @@ export default function KitchenPreview({ control }: { control: Control<FieldValu
   const [paper, setPaper] = useState<BrowserPaperWidth>(getBrowserPaperWidth);
   const [ticket, setTicket] = useState<TicketSample>('new');
   const [openedAt] = useState(() => new Date().toISOString());
-  const selectedLayout = useWatch({ control, name: 'kitchen.layout' });
+  const { field } = useController({ control, name: 'kitchen.layout' });
+  const selectedLayout = field.value;
   const layout: KitchenLayout = selectedLayout === 'lite' ? 'lite' : 'standard';
   const order = sampleOrder(ticket, openedAt);
   const html = buildKitchenPrintHtml(order, paper === '58' ? 32 : 48, layout);
@@ -84,7 +85,6 @@ export default function KitchenPreview({ control }: { control: Control<FieldValu
   return (
     <SectionCard
       title="Kitchen slip preview"
-      description="Preview the same ticket design used by browser and Windows kitchen printing."
       flush
       wide
       compactHeader
@@ -102,6 +102,17 @@ export default function KitchenPreview({ control }: { control: Control<FieldValu
       }
     >
       <div className="grid gap-3 border-b border-border p-3 @min-[23rem]/kitchen:p-4">
+        <Tabs<KitchenLayout>
+          name={field.name}
+          label="Kitchen slip style"
+          showLabel
+          fill
+          wrap
+          equal
+          value={layout}
+          options={[{ value: 'lite', label: 'Light' }, { value: 'standard', label: 'Standard' }]}
+          onChange={field.onChange}
+        />
         <Tabs<TicketSample>
           name="kitchen-preview-ticket"
           label="Sample ticket"
