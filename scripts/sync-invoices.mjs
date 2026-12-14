@@ -1,6 +1,7 @@
 // From restora-pc, run node scripts/sync-invoices.mjs ../restora-web
-// after committing template changes in restora-web. CI checks the pinned
-// snapshot without fetching a private repo or requiring a runtime connection.
+// after committing template changes in restora-web. This copies the exact web
+// snapshot and refreshes invoice-source.json with its commit and file hashes.
+// CI checks that pinned snapshot without fetching a private repo at runtime.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
