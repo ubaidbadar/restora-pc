@@ -28,7 +28,7 @@ interface SectionCardProps {
 export default function SectionCard({ title, description, action, compactHeader = false, hideTitleOnMobile = false, hideDescriptionOnMobile = false, mobileHeaderAction = false, footer, flush = false, wide = false, children, className = '' }: SectionCardProps) {
   return (
     <section className={`${mobileHeaderAction ? '@container/card' : ''} rounded-card bg-surface shadow-card ${wide ? 'max-w-full' : 'max-w-3xl'} ${className}`}>
-      <header className={`flex justify-between gap-y-3 border-b border-border px-5 sm:px-6 ${compactHeader ? 'items-center gap-x-3 py-3' : 'flex-wrap items-start gap-x-4 py-4'} ${mobileHeaderAction ? '@min-[43rem]/card:max-lg:hidden' : ''}`}>
+      <header className={`${hideTitleOnMobile && hideDescriptionOnMobile && !action ? 'hidden lg:flex' : 'flex'} justify-between gap-y-3 border-b border-border px-5 sm:px-6 ${compactHeader ? 'items-center gap-x-3 py-3' : 'flex-wrap items-start gap-x-4 py-4'} ${mobileHeaderAction ? '@min-[43rem]/card:max-lg:hidden' : ''}`}>
         <div className={`min-w-0 flex-1 ${compactHeader ? '' : 'basis-60'} ${hideTitleOnMobile && hideDescriptionOnMobile ? 'hidden lg:block' : ''}`}>
           <h2 className={`text-heading text-ink ${hideTitleOnMobile ? 'hidden lg:block' : ''}`}>{title}</h2>
           {description && <p className={`${hideDescriptionOnMobile ? 'hidden text-sm text-muted lg:mt-0.5 lg:block' : hideTitleOnMobile ? 'text-sm text-muted lg:mt-0.5' : 'mt-0.5 text-sm text-muted'}`}>{description}</p>}
