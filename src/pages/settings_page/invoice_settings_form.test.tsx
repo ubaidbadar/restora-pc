@@ -31,6 +31,9 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   const settingsColumn = previewColumn.previousElementSibling!;
   const mobileViewTabs = screen.getByRole('group', { name: 'Customer receipt view' });
   const payment = screen.getByRole('combobox', { name: 'Preview payment' });
+  expect(screen.queryByText('Preview payment')).toBeNull();
+  expect(payment.className).toContain('w-full');
+  expect(payment.closest('label')?.parentElement?.className).toContain('w-full max-w-48');
   expect(card.querySelector('header')?.contains(mobileViewTabs)).toBe(true);
   expect(card.querySelector('p')?.className).toContain('hidden');
   expect(previewColumn.contains(payment)).toBe(true);
