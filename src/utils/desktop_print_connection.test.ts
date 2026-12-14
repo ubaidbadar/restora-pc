@@ -45,7 +45,7 @@ describe('cloud print queue', () => {
   it('submits exact destination and Windows paper width before acknowledging', async () => {
     const scope = await connect();
     await pollDesktopPrinting(scope, () => true);
-    expect(prepareKitchenDocument).toHaveBeenCalledWith(order, 32, 'standard');
+    expect(prepareKitchenDocument).toHaveBeenCalledWith(order, 32, 'standard', expect.objectContaining({ darkerText: true }));
     expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({ orderKey: 'stable-key', branchId: 'b1', printer: 'Kitchen', width: 32, copies: 1,
       receiptDocument: { heightMm: 120, html: expect.stringContaining('standard new paper-58') },
     }) });
