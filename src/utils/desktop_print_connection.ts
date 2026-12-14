@@ -1,4 +1,5 @@
 import printerWidth from './printer_width';
+import { printCalibration } from './printer_calibration';
 import axios from 'axios';
 import { invoke } from '@tauri-apps/api/core';
 import api from '../config/api';
@@ -164,12 +165,13 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
         };
         const logoData = job.kind === 'receipt' ? await receiptLogo(header.logo, restaurant?._id ?? '') : undefined;
         const width = await printerWidth(job.printer, job.width);
+        const calibration = await printCalibration(scope, job.printer, width);
         const kitchenLayout = job.header.kitchenLayout === 'lite' || job.header.kitchenLayout === 'standard'
           ? job.header.kitchenLayout
           : workplace?.settings.kitchen?.layout ?? 'standard';
         const printDocument = job.kind === 'receipt'
-          ? await prepareReceiptDocument(job.order, width, header, logoData)
-          : await prepareKitchenDocument(job.order, width, kitchenLayout);
+          ? await prepareReceiptDocument(job.order, width, header, logoData, calibration)
+          : await prepareKitchenDocument(job.order, width, kitchenLayout, calibration);
         if (!current()) break;
         await invoke('native_print', { request: { ...job, branchId: linked.branchId, width, copies: 1, receiptDocument: printDocument } });
       } catch {
