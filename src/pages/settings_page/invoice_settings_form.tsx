@@ -7,14 +7,10 @@ import settingsSchema from '../../constants/settings_schema';
 import type Settings from '../../types/settings';
 import Form from '../../ui/form';
 import Button from '../../ui/button';
-import Select from '../../ui/select';
 import Tabs from '../../ui/tabs';
 import Toggle from '../../ui/toggle';
 import fieldError from '../../utils/field_error';
 import toast from '../../utils/toast';
-import PAYMENT_LABELS from '../../constants/payment_labels';
-import PAYMENT_METHODS from '../../constants/payment_methods';
-import type PaymentMethod from '../../types/payment_method';
 import { setBrowserPaperWidth, setReceiptLayout, type BrowserPaperWidth, type ReceiptLayout } from '../../utils/browser_paper_width';
 import InvoiceFields from './invoice_fields';
 import ReceiptPreview, { useInvoicePreview, useInvoicePreviewOptions } from './receipt_preview';
@@ -114,14 +110,6 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
             </div>
           </div>
           <div className={`min-w-0 ${mobileView === 'preview' ? 'block' : 'hidden'} @min-[40rem]/invoice:block`}>
-            <div className="mb-3">
-              <Select
-                aria-label="Preview payment"
-                value={options.paymentMethod}
-                onChange={event => options.setPaymentMethod(event.target.value as PaymentMethod)}
-                options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))}
-              />
-            </div>
             <ReceiptPreview html={html} paper={options.paper} />
           </div>
         </div>
