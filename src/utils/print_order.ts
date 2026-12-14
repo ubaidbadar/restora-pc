@@ -2,6 +2,7 @@ import styles from './invoice/invoice';
 import jakarta from './invoice/plus-jakarta-sans.woff2?inline';
 import jetbrains from './invoice/jetbrains-mono.woff2?inline';
 import { getBrowserPaperWidth, getReceiptLayout, type ReceiptLayout } from './browser_paper_width';
+import { calibratedReceiptHtml, loadBrowserCalibration } from './receipt_calibration';
 import ORDER_TYPE_LABELS from '../constants/order_type_labels';
 import paymentBreakdown from './payment_breakdown';
 import PAYMENT_LABELS from '../constants/payment_labels';
@@ -238,7 +239,7 @@ export function mountPrintFrame(html: string, paper: '58' | '80') {
 }
 
 export function printDocument(html: string, paper: '58' | '80') {
-  const { frame, ready } = mountPrintFrame(html, paper);
+  const { frame, ready } = mountPrintFrame(calibratedReceiptHtml(html, loadBrowserCalibration(paper)), paper);
   void ready.then(() => {
     frame.contentWindow?.addEventListener('afterprint', () => frame.remove(), { once: true });
     frame.contentWindow?.print();
