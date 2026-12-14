@@ -117,7 +117,8 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
             <div className="mb-3 flex justify-end">
               <div className="w-full max-w-48">
                 <Select
-                  label="Preview payment"
+                  aria-label="Preview payment"
+                  className="w-full"
                   value={options.paymentMethod}
                   onChange={event => options.setPaymentMethod(event.target.value as PaymentMethod)}
                   options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))}
