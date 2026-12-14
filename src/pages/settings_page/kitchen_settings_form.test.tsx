@@ -31,19 +31,21 @@ it('previews all kitchen ticket states and saves only the kitchen layout', async
   expect(screen.queryByRole('heading', { name: 'Kitchen slip preview' })).toBeNull();
   expect(screen.queryByRole('heading', { name: 'Kitchen slip design' })).toBeNull();
   expect(screen.queryByText('This style is used for kitchen tickets across all branches.')).toBeNull();
-  expect(screen.getByRole('combobox', { name: 'Sample ticket' }).closest('[aria-label="Kitchen slip preview"]')).toBeNull();
+  const ticketTabs = screen.getByRole('group', { name: 'Sample ticket' });
+  expect(within(ticketTabs).getAllByRole('radio')).toHaveLength(3);
+  expect(screen.queryByRole('combobox', { name: 'Sample ticket' })).toBeNull();
+  expect((within(ticketTabs).getByRole('radio', { name: 'New' }) as HTMLInputElement).checked).toBe(true);
 
   const html = () => screen.getByTitle('Kitchen slip preview').getAttribute('srcdoc')!;
   expect(html()).toContain('class="standard new');
   expect(screen.getByRole('button', { name: 'Save changes' }).hasAttribute('disabled')).toBe(true);
   expect(screen.queryByRole('switch', { name: 'Invoice verification QR' })).toBeNull();
 
-  const ticket = screen.getByRole('combobox', { name: 'Sample ticket' });
-  fireEvent.change(ticket, { target: { value: 'updated' } });
+  fireEvent.click(within(ticketTabs).getByRole('radio', { name: 'Updated' }));
   expect(html()).toContain('class="standard updated');
   fireEvent.click(screen.getByRole('radio', { name: 'Light' }));
   expect(html()).toContain('class="lite updated');
-  fireEvent.change(ticket, { target: { value: 'cancelled' } });
+  fireEvent.click(within(ticketTabs).getByRole('radio', { name: 'Cancelled' }));
   expect(html()).toContain('class="lite cancelled');
 
   const save = screen.getByRole('button', { name: 'Save changes' });

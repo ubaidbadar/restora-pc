@@ -28,6 +28,17 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   expect(card.className).toContain('max-w-3xl');
   expect(card.className).not.toContain('max-w-full');
   expect(previewColumn.parentElement!.className).toContain('@min-[40rem]/invoice:grid-cols-');
+  const mobileViewTabs = screen.getByRole('group', { name: 'Customer receipt view' });
+  const editTab = within(mobileViewTabs).getByRole('radio', { name: 'Edit' });
+  const previewTab = within(mobileViewTabs).getByRole('radio', { name: 'Preview' });
+  expect((editTab as HTMLInputElement).checked).toBe(true);
+  expect(settingsColumn.className).toContain('block');
+  expect(previewColumn.className).toContain('hidden');
+  fireEvent.click(previewTab);
+  expect((previewTab as HTMLInputElement).checked).toBe(true);
+  expect(settingsColumn.className).toContain('hidden');
+  expect(previewColumn.className).toContain('block');
+  fireEvent.click(editTab);
   expect(settingsColumn.contains(screen.getByRole('textbox', { name: 'NTN' }))).toBe(true);
   expect(preview.querySelector('header')).toBeNull();
   expect(preview.className).not.toContain('shadow-card');

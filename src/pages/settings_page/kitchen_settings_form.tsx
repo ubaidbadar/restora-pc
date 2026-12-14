@@ -14,7 +14,6 @@ import settingsSchema from '../../constants/settings_schema';
 import type Settings from '../../types/settings';
 import Form from '../../ui/form';
 import Button from '../../ui/button';
-import Select from '../../ui/select';
 import Tabs from '../../ui/tabs';
 import toast from '../../utils/toast';
 import KitchenPreview from './kitchen_preview';
@@ -104,15 +103,18 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
                   onChange={options.setPaper}
                 />
               </div>
-              <Select
-                aria-label="Sample ticket"
+              <Tabs<TicketSample>
+                name="kitchen-preview-ticket"
+                label="Sample ticket"
+                fill
+                equal
                 value={options.ticket}
-                onChange={event => options.setTicket(event.target.value as TicketSample)}
                 options={[
                   { value: 'new', label: 'New' },
                   { value: 'updated', label: 'Updated' },
                   { value: 'cancelled', label: 'Cancelled' },
                 ]}
+                onChange={options.setTicket}
               />
             </div>
           </div>
