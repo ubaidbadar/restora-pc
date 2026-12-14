@@ -21,7 +21,11 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   const onSaved = vi.fn();
   vi.mocked(api.patch).mockRejectedValueOnce(new Error('Save failed')).mockResolvedValueOnce({ data: saved });
   const { unmount } = render(<InvoiceSettingsForm settings={settings} onSaved={onSaved} />);
-  const card = screen.getByRole('heading', { name: 'Customer receipt settings' }).closest('section')!;
+  const card = screen.getByRole('button', { name: 'Save changes' }).closest('section')!;
+  const cardTitle = card.querySelector('h2')!;
+  expect(cardTitle.textContent).toBe('Customer Receipt');
+  expect(cardTitle.className).toContain('hidden lg:block');
+  expect(card.querySelector('p')?.textContent).toContain('Choose what appears on customer receipts');
   const preview = screen.getByRole('region', { name: 'Invoice preview' });
   const previewColumn = preview.parentElement!;
   const settingsColumn = previewColumn.previousElementSibling!;

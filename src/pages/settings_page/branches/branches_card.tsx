@@ -24,6 +24,7 @@ export default function BranchesCard() {
   return (
     <SectionCard
       title="Branches"
+      hideTitleOnMobile
       description="Each branch has its own orders, tokens, reservations and POS terminals. Customers, khata, menu and tax are shared."
       flush
       action={

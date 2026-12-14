@@ -39,7 +39,8 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
 
   return (
     <SectionCard
-      title="Customer receipt settings"
+      title="Customer Receipt"
+      hideTitleOnMobile
       description="Choose what appears on customer receipts across all branches. Restaurant name, logo and branch details are managed on the Restaurant page."
       footer={
         <>

@@ -20,6 +20,7 @@ export default function TeamsCard({ members }: { members: StaffMember[] }) {
   return (
     <SectionCard
       title="Teams"
+      hideTitleOnMobile
       description="Group people by shift, section or branch, e.g. Evening shift or Kitchen. Teams don't give permissions: roles do."
       flush
       action={

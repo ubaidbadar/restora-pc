@@ -68,7 +68,8 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
 
   return (
     <SectionCard
-      title="Kitchen receipt settings"
+      title="Kitchen Receipt"
+      hideTitleOnMobile
       description="Choose the kitchen receipt style and check how new, updated and cancelled tickets will print."
       footer={
         <>

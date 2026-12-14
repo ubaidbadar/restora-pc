@@ -14,7 +14,7 @@ export default function StaffCard({ roles }: StaffCardProps) {
   const { data: members = [], loading, update } = useGet<StaffMember[]>('/members');
 
   return (
-    <SectionCard title="Staff" description="Everyone signs in with their own account. A person's roles decide what they can do; their branches decide where." flush>
+    <SectionCard title="Staff" hideTitleOnMobile description="Everyone signs in with their own account. A person's roles decide what they can do; their branches decide where." flush>
       {loading && <SkeletonList rows={4} variant="lines" />}
       <MemberList
         members={members}

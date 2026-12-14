@@ -53,6 +53,7 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
       component={(props) => section === 'tax' ? (
         <SectionCard
           title="Tax by payment method"
+          hideTitleOnMobile
           description="The percentage added to an order, picked by how the customer pays. Check these with your accountant."
           footer={<SaveBar control={props.control} loading={props.loading} error={props.error} />}
         >
@@ -61,6 +62,7 @@ export default function SettingsForm({ settings, section, onSaved }: SettingsFor
       ) : (
         <SectionCard
           title="Restaurant details"
+          hideTitleOnMobile
           description="Manage the name and logo shown across Restora and on customer invoices."
           footer={<SaveBar control={props.control} loading={props.loading} error={props.error} />}
         >

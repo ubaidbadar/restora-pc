@@ -43,7 +43,7 @@ function BranchGuard({ config, hasConnection, onConnected }: {
 function SignupSection({ connections, onConnected }: { connections: Connection[]; onConnected: (result: SignupResult) => void }) {
   const { data, loading, error, get } = useGet<SignupConfig>('/whatsapp/signup/config');
   return (
-    <SectionCard title="Connect your restaurant's WhatsApp"
+    <SectionCard title="Connect your restaurant's WhatsApp" hideTitleOnMobile
       description="Receive customer messages and send order updates from your own WhatsApp Business number.">
       {loading && !data && <SkeletonList rows={3} variant="lines" />}
       {error && !data && <LoadFailed what="WhatsApp signup settings" onRetry={() => get()} />}
@@ -137,7 +137,7 @@ export default function WhatsAppTab() {
       {!loading && !error && (
         <>
           {activeConnections.length > 0 ? (
-            <SectionCard title="WhatsApp connected"
+            <SectionCard title="WhatsApp connected" hideTitleOnMobile
               description="Customer messages now arrive in your WhatsApp inbox.">
               <div className="flex flex-col gap-4">
                 {activeConnections.map(connection => (

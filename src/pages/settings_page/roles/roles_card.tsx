@@ -22,6 +22,7 @@ export default function RolesCard() {
     <div className="flex flex-col gap-3">
       <SectionCard
         title="Roles"
+        hideTitleOnMobile
         description="Tick what each role may do. People can have several roles; what they may do adds up. Press Save changes to apply them."
         flush
         wide
