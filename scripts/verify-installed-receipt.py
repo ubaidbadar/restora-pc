@@ -44,6 +44,7 @@ assert receipts['long']['inkHeightMm'] > receipts['short']['inkHeightMm'] + 5, '
 def verify_orientation():
     cases = [(58, 40), (80, 40), (80, 79.4), (80, 80), (80, 81), (80, 120)]
     results = []
+    failures = []
     for paper, height in cases:
         filename = f'orientation-{paper}-{height}.pdf'
         with fitz.open(root / filename) as doc:
@@ -55,17 +56,22 @@ def verify_orientation():
             assert bounds, f'{filename}: no orientation marker'
             left, top, right, bottom = bounds
             ratio = (right - left) / (bottom - top)
-            assert 8 <= ratio <= 16, f'{filename}: expected horizontal 12:1 marker, got {ratio:.2f}'
+            if not 8 <= ratio <= 16:
+                failures.append(f'{filename}: expected horizontal 12:1 marker, got {ratio:.2f}')
             actual_w = page.rect.width * 25.4 / 72
             actual_h = page.rect.height * 25.4 / 72
             exact = abs(actual_w - paper) <= 2 and abs(actual_h - height) <= 2
             swapped = abs(actual_w - height) <= 2 and abs(actual_h - paper) <= 2
-            assert exact or not swapped, f'{filename}: custom media width/height swapped'
+            if not exact and swapped:
+                failures.append(f'{filename}: custom media width/height swapped')
             if not exact:
                 print(f'::warning::{filename}: driver substituted {actual_w:.1f} x {actual_h:.1f} mm; custom roll dimensions unverified.')
             results.append(dict(requestedWidthMm=paper, requestedHeightMm=height,
                                 widthMm=round(actual_w, 2), heightMm=round(actual_h, 2),
                                 horizontalMarkerRatio=round(ratio, 2), customMediaMatched=exact))
+            print(f'{filename}: {actual_w:.2f} x {actual_h:.2f} mm, marker ratio {ratio:.2f}, rotation {page.rotation}')
+    (root / 'orientation-measurements.json').write_text(json.dumps(results, indent=2) + '\n')
+    assert not failures, '; '.join(failures)
     return results
 
 
