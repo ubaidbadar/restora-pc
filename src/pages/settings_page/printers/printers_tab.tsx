@@ -16,9 +16,10 @@ import PrinterFields from './printer_fields';
 import printerSchema from './printer_schema';
 import { loadPrinterCalibration, savePrinterCalibration, printerCalibrationSchema } from '../../../utils/printer_calibration';
 
-const nativePrinterSchema = printerSchema.extend({ calibration: printerCalibrationSchema.default(() => printerCalibrationSchema.parse({})) });
 import AgentsCard from './agents_card';
 import toast from '../../../utils/toast';
+
+const nativePrinterSchema = printerSchema.extend({ calibration: printerCalibrationSchema.default(() => printerCalibrationSchema.parse({})) });
 
 function NativePrinters({ scope }: { scope: string }) {
   const [printers, setPrinters] = useState<WindowsPrinter[]>([]);
