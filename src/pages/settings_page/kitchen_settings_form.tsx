@@ -69,8 +69,8 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
 
   return (
     <SectionCard
-      title="Kitchen settings"
-      description="Choose the kitchen slip style and check how new, updated and cancelled tickets will print."
+      title="Kitchen receipt settings"
+      description="Choose the kitchen receipt style and check how new, updated and cancelled tickets will print."
       footer={
         <>
           <Button type="button" variant="secondary" icon={Printer} disabled={printing} aria-busy={printing} onClick={printSample}>

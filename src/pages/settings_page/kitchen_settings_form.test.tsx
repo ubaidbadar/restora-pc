@@ -18,7 +18,7 @@ it('previews all kitchen ticket states and saves only the kitchen layout', async
   const onSaved = vi.fn();
   vi.mocked(api.patch).mockResolvedValue({ data: saved });
   render(<KitchenSettingsForm settings={settings} onSaved={onSaved} />);
-  const card = screen.getByRole('heading', { name: 'Kitchen settings' }).closest('section')!;
+  const card = screen.getByRole('heading', { name: 'Kitchen receipt settings' }).closest('section')!;
   const preview = screen.getByRole('region', { name: 'Kitchen slip preview' });
   const previewColumn = preview.parentElement!;
   const settingsColumn = previewColumn.previousElementSibling!;

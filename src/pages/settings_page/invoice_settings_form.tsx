@@ -37,8 +37,8 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
 
   return (
     <SectionCard
-      title="Invoice settings"
-      description="Choose what appears on customer invoices across all branches. Restaurant name, logo and branch details are managed separately."
+      title="Customer receipt settings"
+      description="Choose what appears on customer receipts across all branches. Restaurant name, logo and branch details are managed on the Restaurant page."
       footer={
         <>
           <Button type="button" variant="secondary" icon={Printer} disabled={printing} aria-busy={printing} onClick={printSample}>
