@@ -31,7 +31,7 @@ export default function SettingsPage({ selected: picked }: { selected?: string }
 
   return (
     <>
-      <PageHeader title={lg ? 'Settings' : section.label} backTo={lg ? undefined : '/settings'} backLabel="Back to settings" />
+      <PageHeader title={lg ? 'Settings' : section.label} subtitle={!lg ? section.mobileSubtitle : undefined} wrapSubtitle={!lg && !!section.mobileSubtitle} backTo={lg ? undefined : '/settings'} backLabel="Back to settings" />
       <div className="flex gap-6">
         {lg && <SettingsNav sections={sections} />}
         <div className="min-w-0 flex-1">{section.content}</div>

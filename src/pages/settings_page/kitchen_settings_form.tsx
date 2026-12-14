@@ -53,6 +53,7 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
   const width = options.paper === '80' ? 48 : 32;
   const html = buildKitchenPrintHtml(order, width, layout);
   const [printing, setPrinting] = useState(false);
+  const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit');
 
   const printSample = async () => {
     if (printing) return;
@@ -70,6 +71,21 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
     <SectionCard
       title="Kitchen Receipt"
       hideTitleOnMobile
+      hideDescriptionOnMobile
+      mobileHeaderAction
+      action={
+        <div className="w-full @min-[43rem]/card:hidden">
+          <Tabs<'edit' | 'preview'>
+            name="kitchen-receipt-mobile-view"
+            label="Kitchen receipt view"
+            value={mobileView}
+            onChange={setMobileView}
+            fill
+            equal
+            options={[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Preview' }]}
+          />
+        </div>
+      }
       description="Choose the kitchen receipt style and check how new, updated and cancelled tickets will print."
       footer={
         <>
@@ -82,7 +98,7 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
     >
       <div className="@container/kitchen">
         <div className="grid min-w-0 gap-6 @min-[40rem]/kitchen:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
-          <div className="min-w-0">
+          <div className={`min-w-0 ${mobileView === 'edit' ? 'block' : 'hidden'} @min-[40rem]/kitchen:block`}>
             <div className="flex flex-col gap-4">
               <div className="flex min-w-0 gap-2 [&_label]:px-1.5 [&_label]:text-[0.8125rem]">
                 <Tabs<KitchenLayout>
@@ -119,7 +135,7 @@ function KitchenSettingsContent({ props, options }: KitchenSettingsContentProps)
               />
             </div>
           </div>
-          <div className="min-w-0">
+          <div className={`min-w-0 ${mobileView === 'preview' ? 'block' : 'hidden'} @min-[40rem]/kitchen:block`}>
             <KitchenPreview html={html} paper={options.paper} />
           </div>
         </div>

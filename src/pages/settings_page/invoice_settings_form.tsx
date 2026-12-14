@@ -41,6 +41,21 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
     <SectionCard
       title="Customer Receipt"
       hideTitleOnMobile
+      hideDescriptionOnMobile
+      mobileHeaderAction
+      action={
+        <div className="w-full @min-[43rem]/card:hidden">
+          <Tabs<'edit' | 'preview'>
+            name="customer-receipt-mobile-view"
+            label="Customer receipt view"
+            value={mobileView}
+            onChange={setMobileView}
+            fill
+            equal
+            options={[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Preview' }]}
+          />
+        </div>
+      }
       description="Choose what appears on customer receipts across all branches. Restaurant name, logo and branch details are managed on the Restaurant page."
       footer={
         <>
@@ -52,17 +67,6 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
       }
     >
       <div className="@container/invoice">
-        <div className="mb-5 @min-[40rem]/invoice:hidden">
-          <Tabs<'edit' | 'preview'>
-            name="customer-receipt-mobile-view"
-            label="Customer receipt view"
-            value={mobileView}
-            onChange={setMobileView}
-            fill
-            equal
-            options={[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Preview' }]}
-          />
-        </div>
         <div className="grid min-w-0 gap-6 @min-[40rem]/invoice:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
           <div className={`min-w-0 ${mobileView === 'edit' ? 'block' : 'hidden'} @min-[40rem]/invoice:block`}>
             <div className="flex min-w-0 flex-col gap-5">
@@ -102,12 +106,6 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
                   }}
                 />
               </div>
-              <Select
-                aria-label="Sample payment"
-                value={options.paymentMethod}
-                onChange={event => options.setPaymentMethod(event.target.value as PaymentMethod)}
-                options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))}
-              />
               <InvoiceFields {...props} />
               <div className="flex flex-col gap-1">
                 <Toggle label="Invoice verification QR" aria-describedby="receipt-qr-help" {...props.register('receipt.showVerificationQr')} error={fieldError(props.errors, 'receipt.showVerificationQr')} />
@@ -116,6 +114,16 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
             </div>
           </div>
           <div className={`min-w-0 ${mobileView === 'preview' ? 'block' : 'hidden'} @min-[40rem]/invoice:block`}>
+            <div className="mb-3 flex justify-end">
+              <div className="w-full max-w-48">
+                <Select
+                  label="Preview payment"
+                  value={options.paymentMethod}
+                  onChange={event => options.setPaymentMethod(event.target.value as PaymentMethod)}
+                  options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))}
+                />
+              </div>
+            </div>
             <ReceiptPreview html={html} paper={options.paper} />
           </div>
         </div>

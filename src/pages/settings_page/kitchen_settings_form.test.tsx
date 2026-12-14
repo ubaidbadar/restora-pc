@@ -26,6 +26,17 @@ it('previews all kitchen ticket states and saves only the kitchen layout', async
   const preview = screen.getByRole('region', { name: 'Kitchen slip preview' });
   const previewColumn = preview.parentElement!;
   const settingsColumn = previewColumn.previousElementSibling!;
+  const mobileViewTabs = screen.getByRole('group', { name: 'Kitchen receipt view' });
+  expect(card.querySelector('header')?.contains(mobileViewTabs)).toBe(true);
+  expect(card.querySelector('p')?.className).toContain('hidden');
+  expect(settingsColumn.className).toContain('block');
+  expect(previewColumn.className).toContain('hidden');
+  fireEvent.click(within(mobileViewTabs).getByRole('radio', { name: 'Preview' }));
+  expect(settingsColumn.className).toContain('hidden');
+  expect(previewColumn.className).toContain('block');
+  fireEvent.click(within(mobileViewTabs).getByRole('radio', { name: 'Edit' }));
+  expect(settingsColumn.className).toContain('block');
+  expect(previewColumn.className).toContain('hidden');
   expect(card.className).toContain('max-w-3xl');
   expect(card.className).not.toContain('max-w-full');
   expect(previewColumn.parentElement!.className).toContain('@min-[40rem]/kitchen:grid-cols-');

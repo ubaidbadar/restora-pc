@@ -29,10 +29,15 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   const preview = screen.getByRole('region', { name: 'Invoice preview' });
   const previewColumn = preview.parentElement!;
   const settingsColumn = previewColumn.previousElementSibling!;
+  const mobileViewTabs = screen.getByRole('group', { name: 'Customer receipt view' });
+  const payment = screen.getByRole('combobox', { name: 'Preview payment' });
+  expect(card.querySelector('header')?.contains(mobileViewTabs)).toBe(true);
+  expect(card.querySelector('p')?.className).toContain('hidden');
+  expect(previewColumn.contains(payment)).toBe(true);
+  expect(previewColumn.className).toContain('hidden');
   expect(card.className).toContain('max-w-3xl');
   expect(card.className).not.toContain('max-w-full');
   expect(previewColumn.parentElement!.className).toContain('@min-[40rem]/invoice:grid-cols-');
-  const mobileViewTabs = screen.getByRole('group', { name: 'Customer receipt view' });
   const editTab = within(mobileViewTabs).getByRole('radio', { name: 'Edit' });
   const previewTab = within(mobileViewTabs).getByRole('radio', { name: 'Preview' });
   expect((editTab as HTMLInputElement).checked).toBe(true);
@@ -42,12 +47,13 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   expect((previewTab as HTMLInputElement).checked).toBe(true);
   expect(settingsColumn.className).toContain('hidden');
   expect(previewColumn.className).toContain('block');
+  expect(previewColumn.contains(payment)).toBe(true);
   fireEvent.click(editTab);
   expect(settingsColumn.contains(screen.getByRole('textbox', { name: 'NTN' }))).toBe(true);
   expect(preview.querySelector('header')).toBeNull();
   expect(preview.className).not.toContain('shadow-card');
   expect(screen.queryByRole('heading', { name: 'Invoice preview' })).toBeNull();
-  expect(screen.getByRole('combobox', { name: 'Sample payment' }).closest('[aria-label="Invoice preview"]')).toBeNull();
+  expect(previewColumn.contains(payment)).toBe(true);
   expect(screen.getByRole('radio', { name: '58 mm' }).closest('[aria-label="Invoice preview"]')).toBeNull();
 
   expect(screen.getByRole('textbox', { name: 'NTN' })).toBeTruthy();
@@ -63,7 +69,7 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   fireEvent.click(qr);
   fireEvent.click(screen.getByRole('radio', { name: '58 mm' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Sample payment' }), { target: { value: 'bank' } });
+  fireEvent.change(payment, { target: { value: 'bank' } });
   expect(localStorage.getItem('restora-browser-paper-width')).toBe('58');
   expect(localStorage.getItem('restora-receipt-layout')).toBe('professional');
 

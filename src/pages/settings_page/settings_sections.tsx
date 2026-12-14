@@ -20,6 +20,8 @@ interface SettingsSectionItem {
   icon: LucideIcon;
   /** The heading above it in the list. */
   group: string;
+  /** Short description shown below the page title on phones. */
+  mobileSubtitle?: string;
   content: ReactNode;
   permission?: Permission;
 }
@@ -27,8 +29,8 @@ interface SettingsSectionItem {
 /** Each settings section, in list order, with the permission it needs; My account is everyone's. */
 const SETTINGS_SECTIONS: SettingsSectionItem[] = [
   { value: 'restaurant', label: 'Restaurant', icon: Store, group: 'Restaurant', content: <RestaurantTab />, permission: 'settings:manage' },
-  { value: 'kitchen-receipt', label: 'Kitchen Receipt', icon: ChefHat, group: 'Restaurant', content: <SettingsSection section="kitchen-receipt" />, permission: 'settings:manage' },
-  { value: 'customer-receipt', label: 'Customer Receipt', icon: FileText, group: 'Restaurant', content: <SettingsSection section="customer-receipt" />, permission: 'settings:manage' },
+  { value: 'kitchen-receipt', label: 'Kitchen Receipt', icon: ChefHat, group: 'Restaurant', mobileSubtitle: 'Choose the style and preview new, updated and cancelled kitchen tickets.', content: <SettingsSection section="kitchen-receipt" />, permission: 'settings:manage' },
+  { value: 'customer-receipt', label: 'Customer Receipt', icon: FileText, group: 'Restaurant', mobileSubtitle: 'Choose what appears on customer receipts across all branches.', content: <SettingsSection section="customer-receipt" />, permission: 'settings:manage' },
   { value: 'tax', label: 'Tax', icon: Percent, group: 'Restaurant', content: <SettingsSection section="tax" />, permission: 'settings:manage' },
   { value: 'branches', label: 'Branches', icon: Building2, group: 'Restaurant', content: <BranchesCard />, permission: 'branches:manage' },
   { value: 'staff', label: 'Staff', icon: Users, group: 'Team', content: <StaffTab />, permission: 'staff:view' },
