@@ -75,6 +75,41 @@ try {
     return await invoke('native_printers');
   });
   if (!installed.some(p => p.name === printer && p.isDefault)) throw Error('Windows QA PDF printer is not the native default');
+  async function waitForPrintedPdf() {
+    await expect.poll(async () => {
+      try { await access(pdf); return true; } catch { return false; }
+    }, { timeout: 30000 }).toBe(true);
+    // Wait for actual spooler completion before moving the first PDF; the two
+    // jobs use the same file-backed queue on this isolated Windows runner.
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      '$ErrorActionPreference = "Stop"; for ($i=0; $i -lt 30; $i++) { if (@(Get-PrintJob -PrinterName $env:RESTORA_E2E_PRINTER).Count -eq 0) { exit 0 }; Start-Sleep -Seconds 1 }; exit 1'],
+      { stdio: 'inherit', timeout: 40000 });
+  }
+
+  // Exercise the production native_print command in the installed WebView2
+  // app, not Chrome's PDF exporter or the legacy GDI/RAW print path.
+  // The asymmetric black bar makes 90-degree rotation detectable even
+  // when the stock PDF driver outlines text or substitutes a fixed form.
+  for (const [paper, height] of [[58, 40], [80, 40], [80, 79.4], [80, 80], [80, 81], [80, 120]]) {
+    const label = 'orientation-' + paper + '-' + height;
+    const result = await page.evaluate(async ({ printer, paper, height, label }) => {
+      const html = '<!doctype html><html><head><title>Orientation QA</title><style>' +
+        '@page { size: ' + paper + 'mm ' + height + 'mm; margin: 0; }' +
+        'html,body{margin:0;padding:0;width:' + paper + 'mm;background:white}' +
+        '.marker{margin:5mm;width:36mm;height:3mm;background:black;print-color-adjust:exact;-webkit-print-color-adjust:exact}' +
+        '</style></head><body><div class="marker"></div></body></html>';
+      return window.__TAURI_INTERNALS__.invoke('native_print', { request: {
+        branchId: 'orientation-qa', orderKey: label + '-' + crypto.randomUUID(),
+        kind: 'kitchen', printer, width: paper === 58 ? 32 : 48, copies: 1,
+        order: { dailyToken: label, type: 'takeaway', items: [{ name: 'Orientation QA', qty: 1 }] },
+        receiptDocument: { html, heightMm: height }
+      } });
+    }, { printer, paper, height, label });
+    if (!result.printed || result.duplicate) throw Error('Native orientation job not submitted: ' + label);
+    await waitForPrintedPdf();
+    await rename(pdf, join(out, label + '.pdf'));
+  }
+
   async function printOrder(label, names, total) {
     created = undefined;
     paid = undefined;
@@ -155,14 +190,7 @@ try {
       orderId: paid._id, verificationCode: paid.verificationCode, total: paid.total,
       paymentStatus: paid.paymentStatus, paymentMethod: paid.paymentMethod, lineCount: names.length,
     }, null, 2));
-    await expect.poll(async () => {
-      try { await access(pdf); return true; } catch { return false; }
-    }, { timeout: 30000 }).toBe(true);
-    // Wait for actual spooler completion before moving the first PDF; the two
-    // jobs use the same file-backed queue on this isolated Windows runner.
-    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      '$ErrorActionPreference = "Stop"; for ($i=0; $i -lt 30; $i++) { if (@(Get-PrintJob -PrinterName $env:RESTORA_E2E_PRINTER).Count -eq 0) { exit 0 }; Start-Sleep -Seconds 1 }; exit 1'],
-      { stdio: 'inherit', timeout: 40000 });
+    await waitForPrintedPdf();
     if (label === 'short') await rename(pdf, join(out, 'short-receipt.pdf'));
   }
 
