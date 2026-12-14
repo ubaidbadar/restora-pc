@@ -72,7 +72,7 @@ describe('native printing', () => {
     expect(await printOnThisPc(order, 'kitchen', 'k1')).toBe(true);
     expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({ branchId: 'b1', orderKey: 'k1', width: 32 }) });
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(prepareKitchenDocument).toHaveBeenCalledWith({ ...order, items: order.items }, 32, 'standard');
+    expect(prepareKitchenDocument).toHaveBeenCalledWith({ ...order, items: order.items }, 32, 'standard', expect.objectContaining({ darkerText: true }));
     expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({ receiptDocument: { html: '<html>Kitchen</html>', heightMm: 120 } }) });
     expect(prepareReceiptDocument).not.toHaveBeenCalled();
   });
@@ -95,7 +95,7 @@ describe('native kitchen layout', () => {
 
   it('uses the restaurant-wide Lite kitchen layout for direct Windows printing', async () => {
     expect(await printOnThisPc(order, 'kitchen', 'lite-ticket')).toBe(true);
-    expect(prepareKitchenDocument).toHaveBeenCalledWith({ ...order, items: order.items }, 32, 'lite');
+    expect(prepareKitchenDocument).toHaveBeenCalledWith({ ...order, items: order.items }, 32, 'lite', expect.objectContaining({ darkerText: true }));
   });
 });
 
@@ -133,7 +133,7 @@ describe('unchanged kitchen context', () => {
       ],
     };
     expect(await printOnThisPc(changed, 'kitchen', 'with-context')).toBe(true);
-    expect(prepareKitchenDocument).toHaveBeenCalledWith(changed, 32, 'standard');
+    expect(prepareKitchenDocument).toHaveBeenCalledWith(changed, 32, 'standard', expect.objectContaining({ darkerText: true }));
   });
 });
 
@@ -164,7 +164,7 @@ describe('kitchen preview print', () => {
       kitchenLayout: 'lite',
       ignoreKitchenCategories: true,
     })).toBe(true);
-    expect(prepareKitchenDocument).toHaveBeenCalledWith(sample, 32, 'lite');
+    expect(prepareKitchenDocument).toHaveBeenCalledWith(sample, 32, 'lite', expect.objectContaining({ darkerText: true }));
     expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({
       orderKey: 'sample-preview',
       kind: 'kitchen',
