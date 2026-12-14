@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PrintersTab from './printers_tab';
+import { loadPrinterCalibration } from '../../../utils/printer_calibration';
 import { listWindowsPrinters, loadPrinterAssignments, savePrinterAssignment } from '../../../utils/desktop_print_connection';
 
 vi.mock('../../../hooks/useWorkplace', () => ({ default: () => ({ branch: { _id: 'branch1' } }) }));
@@ -16,7 +17,7 @@ vi.mock('../../../utils/desktop_print_connection', () => ({
 }));
 vi.mock('../../../utils/toast', () => ({ default: { success: vi.fn() } }));
 vi.mock('../../../components/form_drawer', () => ({ default: ({ title, onSave }: { title: string; onSave: (values: unknown) => Promise<void> }) =>
-  <button onClick={() => void onSave({ label: 'Counter', width: '32', prints: ['receipt'], categoryIds: [] })}>Configure {title}</button>,
+  <button onClick={() => void onSave({ label: 'Counter', width: '32', prints: ['receipt'], categoryIds: [], calibration: { top: 1, right: 3, bottom: 2, left: 0, darkerText: true } })}>Configure {title}</button>,
 }));
 const custom = { name: 'Custom virtual printer', isDefault: true };
 const thermal = { name: 'Kitchen thermal', isDefault: false };
@@ -26,6 +27,7 @@ async function settle() {
 describe('native Windows printer settings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
     vi.mocked(listWindowsPrinters).mockResolvedValue([custom, thermal]);
     vi.mocked(loadPrinterAssignments).mockResolvedValue([]);
@@ -47,6 +49,8 @@ describe('native Windows printer settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Configure ' + custom.name }));
     await settle();
     expect(savePrinterAssignment).toHaveBeenCalledWith('test-scope', custom.name, { label: 'Counter', width: 32, prints: ['receipt'], categoryIds: [] });
+    expect(loadPrinterCalibration('test-scope', custom.name)).toEqual({ top: 1, right: 3, bottom: 2, left: 0, darkerText: true });
+    expect(loadPrinterCalibration('test-scope', thermal.name).right).toBe(0);
   });
   it('refreshes Windows inventory, removes only missing rows and recovers after discovery errors', async () => {
     render(<PrintersTab />);
