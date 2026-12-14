@@ -18,7 +18,7 @@
     "pages/settings_page/settings_form.tsx": "9413f9fe4607d4308c47a13e341ddef4b6612a2d09b1f7ab703915441d69aadf",
     "pages/settings_page/settings_form.test.tsx": "7530062ba385b03e790cd443e97decbca8501d9f0308511ebee69654cb294db6",
     "pages/settings_page/settings_nav.test.tsx": "6ebd5c90c091201dd1786dc2baa8f9f990dfa99a34057fb93dfe83e6a124debf",
-    "pages/settings_page/settings_sections.tsx": "77c013be7b98b6ebbbdc7a0bc37d4dbd9ecf1f189b6ffcb4da8d338d1c185e69",
+    "pages/settings_page/settings_sections.tsx": "4b6bfa5dab6e38b2796157b64a7b5ad4b9c3613e49c7fa8226d1795ed6e6f456",
     "ui/tabs.tsx": "7625a3dff32a0ea1df3582597ce6957d0bbe370ff003a5bd9f4e867c41fcde7e",
     "utils/browser_paper_width.ts": "e58104b304c61261243e9003968ad35c73fbf222ce749e744dab9cd3934485c3",
     "utils/print_order.ts": "415af7abb1c67ccbcbd83ebab3813be9960af69637b8d99aaf157f670715f0f0",
