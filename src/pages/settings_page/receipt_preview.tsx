@@ -3,7 +3,6 @@ import { useWatch, type Control, type FieldValues } from 'react-hook-form';
 import type Order from '../../types/order';
 import type Settings from '../../types/settings';
 import { getBrowserPaperWidth, getReceiptLayout, type BrowserPaperWidth } from '../../utils/browser_paper_width';
-import type PaymentMethod from '../../types/payment_method';
 import { buildPrintHtml, type ReceiptHeader } from '../../utils/print_order';
 import printSampleReceipt from '../../utils/print_sample_receipt';
 import useReceiptShortcut from '../../hooks/useReceiptShortcut';
@@ -37,9 +36,8 @@ const EXAMPLE: Order = {
 export function useInvoicePreviewOptions() {
   const [paper, setPaper] = useState(getBrowserPaperWidth);
   const [layout, setLayout] = useState(getReceiptLayout);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [openedAt] = useState(() => new Date().toISOString());
-  return { paper, setPaper, layout, setLayout, paymentMethod, setPaymentMethod, openedAt };
+  return { paper, setPaper, layout, setLayout, openedAt };
 }
 
 export function useInvoicePreview(
@@ -51,11 +49,10 @@ export function useInvoicePreview(
     control,
     name: ['receipt.ntn', 'receipt.strn', 'receipt.footer', 'receipt.showVerificationQr'],
   });
-  const taxRate = Number(settings.taxByPaymentMethod?.[options.paymentMethod]) || 0;
+  const taxRate = Number(settings.taxByPaymentMethod?.cash) || 0;
   const tax = Math.round((EXAMPLE.subtotal * taxRate) / 100);
   const order = {
     ...EXAMPLE,
-    paymentMethod: options.paymentMethod,
     createdAt: options.openedAt,
     taxRate,
     tax,
