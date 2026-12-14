@@ -32,7 +32,7 @@ try {
   for (const width of [48, 32]) {
     const result = await page.evaluate(async ({ order, width }) => {
       const { buildPrintHtml, mountPrintFrame } = await import('/src/utils/print_order.ts');
-      const { prepareReceiptDocument } = await import('/src/utils/receipt_document.ts');
+      const { prepareReceiptDocument, prepareKitchenDocument } = await import('/src/utils/receipt_document.ts');
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 128;
       const ctx = canvas.getContext('2d');
@@ -104,9 +104,37 @@ try {
           frame.remove();
         }
       }
-      return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents };
+      // Verify calibrated margins in the real layout engine, before the page
+      // height is calculated. Both templates must retain the nominal roll
+      // width and include the user's extra vertical space in the page length.
+      const margins = { top: 2, right: 3, bottom: 4, left: 1, darkerText: true };
+      const calibrated = [];
+      for (const layout of ['light', 'professional', 'standard', 'lite']) {
+        const receipt = layout === 'light' || layout === 'professional';
+        const prepare = calibration => receipt
+          ? prepareReceiptDocument(order, width, { ...header, layout }, undefined, calibration)
+          : prepareKitchenDocument(shortOrder, width, layout, calibration);
+        const base = await prepare({ ...margins, top: 0, bottom: 0 });
+        const padded = await prepare(margins);
+        if (Math.abs(padded.heightMm - base.heightMm - 6) > 0.2) throw Error('Measured padding was not included in receipt length: ' + layout);
+        const { frame, ready } = mountPrintFrame(padded.html, width === 32 ? '58' : '80');
+        try {
+          const { doc } = await ready;
+          const article = doc.querySelector(receipt ? '.receipt' : '.kot');
+          const rect = article.getBoundingClientRect();
+          const body = doc.body.getBoundingClientRect();
+          const near = (a, b) => Math.abs(a - b) < 0.3;
+          if (!near(body.width, (width === 32 ? 58 : 80) * 96 / 25.4)
+              || !near(rect.left - body.left, 96 / 25.4)
+              || !near(body.right - rect.right, 3 * 96 / 25.4)) throw Error('Calibrated receipt exceeds roll: ' + layout);
+          if (doc.defaultView.getComputedStyle(doc.querySelector('.items-table th')).color !== 'rgb(0, 0, 0)') throw Error('Thermal text is not black');
+          calibrated.push({ layout, heightMm: padded.heightMm, widthMm: width === 32 ? 58 : 80, margins });
+        } finally { frame.remove(); }
+      }
+      return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents, calibrated };
     }, { order, width });
 
+    await writeFile(join(out, 'calibrated-' + width + '.json'), JSON.stringify(result.calibrated, null, 2));
     // Keep 80 mm snapshots below the Windows artwork decoder’s 1200 px limit.
     const sheet = await browser.newPage({ viewport: { width: 400, height: 1200 }, deviceScaleFactor: 3.75 });
     async function snapshot(html, name) {
