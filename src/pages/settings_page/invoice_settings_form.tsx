@@ -114,16 +114,13 @@ function InvoiceSettingsContent({ props, settings, options }: InvoiceSettingsCon
             </div>
           </div>
           <div className={`min-w-0 ${mobileView === 'preview' ? 'block' : 'hidden'} @min-[40rem]/invoice:block`}>
-            <div className="mb-3 flex justify-end">
-              <div className="w-full max-w-48">
-                <Select
-                  aria-label="Preview payment"
-                  className="w-full"
-                  value={options.paymentMethod}
-                  onChange={event => options.setPaymentMethod(event.target.value as PaymentMethod)}
-                  options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))}
-                />
-              </div>
+            <div className="mb-3">
+              <Select
+                aria-label="Preview payment"
+                value={options.paymentMethod}
+                onChange={event => options.setPaymentMethod(event.target.value as PaymentMethod)}
+                options={PAYMENT_METHODS.map(value => ({ value, label: PAYMENT_LABELS[value] }))}
+              />
             </div>
             <ReceiptPreview html={html} paper={options.paper} />
           </div>
