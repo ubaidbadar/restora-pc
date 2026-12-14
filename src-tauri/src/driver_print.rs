@@ -129,7 +129,7 @@ fn configured_receipt_dc(printer: &windows::core::HSTRING, height: i16) -> windo
     if dpi > 0 && physical > 0 {
         let width = (i64::from(physical) * 254 / i64::from(dpi)) as i16;
         if (400..=1000).contains(&width)
-            && let Some(custom) = receipt_dc(printer, width, height, false)
+            && let Some(custom) = receipt_dc(printer, width, height)
         {
             let _ = unsafe { DeleteDC(dc) };
             return custom;
@@ -139,7 +139,7 @@ fn configured_receipt_dc(printer: &windows::core::HSTRING, height: i16) -> windo
 }
 
 #[cfg(windows)]
-fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16, landscape: bool) -> Option<windows::Win32::Graphics::Gdi::HDC> {
+fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16) -> Option<windows::Win32::Graphics::Gdi::HDC> {
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Graphics::Printing::{ClosePrinter, DocumentPropertiesW, OpenPrinterW, PRINTER_HANDLE};
     use windows::core::{PCWSTR, w};
@@ -157,7 +157,7 @@ fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16, landsca
             (*ptr).Anonymous1.Anonymous1.dmPaperSize = 0;
             (*ptr).Anonymous1.Anonymous1.dmPaperWidth = width;
             (*ptr).Anonymous1.Anonymous1.dmPaperLength = height;
-            (*ptr).Anonymous1.Anonymous1.dmOrientation = if landscape { 2 } else { 1 };
+            (*ptr).Anonymous1.Anonymous1.dmOrientation = 1;
             (*ptr).Anonymous1.Anonymous1.dmCopies = 1;
             (*ptr).dmFormName = [0; 32];
         }
@@ -169,29 +169,6 @@ fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16, landsca
     })();
     let _ = unsafe { ClosePrinter(handle) };
     dc
-}
-
-// Read-only probe: DocumentProperties validates a job-local DEVMODE. Never
-// change the printer's defaults. The resulting DC reports oriented dimensions.
-#[cfg(windows)]
-pub fn accepts_receipt_media(printer: &str, width_mm: f64, height_mm: f64, landscape: bool) -> bool {
-    use windows::Win32::Graphics::Gdi::*;
-    use windows::core::HSTRING;
-    let Some(dc) = receipt_dc(
-        &HSTRING::from(printer),
-        (width_mm * 10.0).round() as i16,
-        (height_mm * 10.0).round() as i16,
-        landscape,
-    ) else { return false; };
-    let dx = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
-    let dy = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSY) };
-    let width = unsafe { GetDeviceCaps(Some(dc), PHYSICALWIDTH) };
-    let height = unsafe { GetDeviceCaps(Some(dc), PHYSICALHEIGHT) };
-    let _ = unsafe { DeleteDC(dc) };
-    if dx <= 0 || dy <= 0 || width <= 0 || height <= 0 { return false; }
-    let (expected_w, expected_h) = if landscape { (height_mm, width_mm) } else { (width_mm, height_mm) };
-    (f64::from(width) * 25.4 / f64::from(dx) - expected_w).abs() <= 1.0
-        && (f64::from(height) * 25.4 / f64::from(dy) - expected_h).abs() <= 1.0
 }
 
 #[cfg(windows)]
