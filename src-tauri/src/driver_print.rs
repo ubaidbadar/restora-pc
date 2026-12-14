@@ -97,6 +97,38 @@ fn required_paper_height(content: &[Block], columns: usize) -> i16 {
     (height * 10.0).ceil().clamp(300.0, 30000.0) as i16
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrinterGeometry {
+    paper_width_mm: f64,
+    printable_width_mm: f64,
+    left_mm: f64,
+}
+
+#[cfg(windows)]
+pub fn printer_geometry(printer: &str) -> Option<PrinterGeometry> {
+    use windows::Win32::Graphics::Gdi::*;
+    use windows::core::{HSTRING, PCWSTR, w};
+    let name = HSTRING::from(printer);
+    let dc = unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) };
+    if dc.is_invalid() { return None; }
+    let dpi = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
+    let physical = unsafe { GetDeviceCaps(Some(dc), PHYSICALWIDTH) };
+    let printable = unsafe { GetDeviceCaps(Some(dc), HORZRES) };
+    let left = unsafe { GetDeviceCaps(Some(dc), PHYSICALOFFSETX) };
+    let _ = unsafe { DeleteDC(dc) };
+    if dpi <= 0 || physical <= 0 || printable <= 0 || left < 0 { return None; }
+    let mm = |dots: i32| f64::from(dots) * 25.4 / f64::from(dpi);
+    Some(PrinterGeometry {
+        paper_width_mm: mm(physical),
+        printable_width_mm: mm(printable),
+        left_mm: mm(left),
+    })
+}
+
+#[cfg(not(windows))]
+pub fn printer_geometry(_printer: &str) -> Option<PrinterGeometry> { None }
+
 #[cfg(windows)]
 pub fn configured_columns(printer: &str) -> Result<usize, String> {
     use windows::Win32::Graphics::Gdi::*;
