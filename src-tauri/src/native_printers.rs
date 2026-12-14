@@ -303,17 +303,13 @@ pub async fn native_print(
         .map_err(|error| error.to_string())?
 }
 
-// A wide CSS page needs the same oriented dimensions as its media settings.
-// Only normalize the media when the driver confirms it can represent that
-// geometry. Fixed-width roll drivers may reject a swapped base paper size;
-// preserve the original width and explicit portrait in that case.
+// Match the CSS page orientation independently of printer media negotiation.
+// A driver may substitute a supported form, but that must not cause us to
+// request portrait for a wide CSS page (the installed-app regression case).
+// Supply the unrotated media dimensions; orientation establishes page geometry.
 #[cfg(any(windows, test))]
-fn receipt_media(
-    paper: f64,
-    height: f64,
-    accepts_landscape: impl FnOnce(f64, f64) -> bool,
-) -> (f64, f64, bool) {
-    if height < paper && accepts_landscape(height, paper) {
+fn receipt_media(paper: f64, height: f64) -> (f64, f64, bool) {
+    if height < paper {
         (height, paper, true)
     } else {
         (paper, height, false)
@@ -341,10 +337,7 @@ fn print_html(parent: &WebviewWindow, printer: &str, width: usize, doc: &Receipt
     let label = format!("receipt-print-{}", NEXT.fetch_add(1, Ordering::Relaxed));
     let paper = if width == 32 { 58.0 } else { 80.0 };
     let height = doc.height_mm;
-    // Probe on the existing blocking print worker, not the WebView2 UI thread.
-    let (media_width, media_height, landscape) = receipt_media(paper, height, |w, h| {
-        crate::driver_print::accepts_receipt_media(printer, w, h, true)
-    });
+    let (media_width, media_height, landscape) = receipt_media(paper, height);
     let html = doc.html.replacen("<head>", "<head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">", 1);
     // Use one title for the loaded document, distinct from the initial blank page.
     let (head, tail) = html.split_once("<title>").ok_or("Missing receipt title")?;
@@ -661,18 +654,10 @@ mod tests {
     fn short_receipt_media_preserves_effective_page_geometry() {
         for paper in [58.0, 80.0] {
             for height in [30.0, paper - 0.6, paper, paper + 1.0, 150.0] {
-                let (w, h, landscape) = receipt_media(paper, height, |w, h| {
-                    assert!(height < paper);
-                    assert_eq!((w, h), (height, paper));
-                    true
-                });
+                let (w, h, landscape) = receipt_media(paper, height);
                 assert_eq!(landscape, height < paper);
+                assert!(w <= h);
                 assert_eq!(if landscape { (h, w) } else { (w, h) }, (paper, height));
-                assert_eq!(
-                    receipt_media(paper, height, |_, _| false),
-                    (paper, height, false),
-                    "A rejected custom media probe must not change roll width or length"
-                );
             }
         }
     }
