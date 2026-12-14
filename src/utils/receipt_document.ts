@@ -3,6 +3,7 @@ import type { KitchenLayout } from '@shared/restaurant_settings';
 import { buildKitchenPrintHtml } from './kitchen_print';
 import { buildPrintHtml, mountPrintFrame, type ReceiptHeader } from './print_order';
 import toast from './toast';
+import { calibratedReceiptHtml, type PrinterCalibration } from './printer_calibration';
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -42,8 +43,8 @@ async function embeddedLogo(source: string | undefined, bytes?: number[]): Promi
   }
 }
 
-async function preparePrintDocument(html: string, width: 32 | 48): Promise<{ html: string; heightMm: number }> {
-  const { frame, ready } = mountPrintFrame(html, width === 32 ? '58' : '80');
+async function preparePrintDocument(html: string, width: 32 | 48, calibration?: PrinterCalibration): Promise<{ html: string; heightMm: number }> {
+  const { frame, ready } = mountPrintFrame(calibratedReceiptHtml(html, calibration), width === 32 ? '58' : '80');
   try {
     const { doc, heightMm } = await ready;
     const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; font-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">';
@@ -56,13 +57,13 @@ async function preparePrintDocument(html: string, width: 32 | 48): Promise<{ htm
 }
 
 /** Prepare a self-contained HTML receipt for the native WebView2 print engine. */
-export async function prepareReceiptDocument(order: Order, width: 32 | 48, header: ReceiptHeader, logoData?: number[]): Promise<{ html: string; heightMm: number }> {
+export async function prepareReceiptDocument(order: Order, width: 32 | 48, header: ReceiptHeader, logoData?: number[], calibration?: PrinterCalibration): Promise<{ html: string; heightMm: number }> {
   const logo = await embeddedLogo(header.logo, logoData).catch(() => undefined);
   if (header.logo && !logo) toast.warning('The logo could not be loaded, so the receipt prints without it.');
-  return preparePrintDocument(buildPrintHtml(order, 'receipt', width, { ...header, logo }), width);
+  return preparePrintDocument(buildPrintHtml(order, 'receipt', width, { ...header, logo }), width, calibration);
 }
 
 /** Prepare the same centralized kitchen HTML used by browser preview and browser printing. */
-export async function prepareKitchenDocument(order: Order, width: 32 | 48, layout: KitchenLayout = 'standard'): Promise<{ html: string; heightMm: number }> {
-  return preparePrintDocument(buildKitchenPrintHtml(order, width, layout), width);
+export async function prepareKitchenDocument(order: Order, width: 32 | 48, layout: KitchenLayout = 'standard', calibration?: PrinterCalibration): Promise<{ html: string; heightMm: number }> {
+  return preparePrintDocument(buildKitchenPrintHtml(order, width, layout), width, calibration);
 }
