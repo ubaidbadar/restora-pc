@@ -30,17 +30,11 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   const previewColumn = preview.parentElement!;
   const settingsColumn = previewColumn.previousElementSibling!;
   const mobileViewTabs = screen.getByRole('group', { name: 'Customer receipt view' });
-  const payment = screen.getByRole('combobox', { name: 'Preview payment' });
-  expect(screen.queryByText('Preview payment')).toBeNull();
-  expect(payment.className).toContain('w-full');
-  const paymentContainer = payment.closest('label')?.parentElement;
-  expect(paymentContainer).toBe(previewColumn.firstElementChild);
-  expect(paymentContainer?.parentElement).toBe(previewColumn);
-  expect(paymentContainer?.className).toBe('mb-3');
-  expect(previewColumn.querySelector('[class*="max-w-48"]')).toBeNull();
+  expect(previewColumn.querySelector('select')).toBeNull();
+  expect(previewColumn.children).toHaveLength(1);
+  expect(previewColumn.firstElementChild).toBe(preview);
   expect(card.querySelector('header')?.contains(mobileViewTabs)).toBe(true);
   expect(card.querySelector('p')?.className).toContain('hidden');
-  expect(previewColumn.contains(payment)).toBe(true);
   expect(previewColumn.className).toContain('hidden');
   expect(card.className).toContain('max-w-3xl');
   expect(card.className).not.toContain('max-w-full');
@@ -54,13 +48,11 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   expect((previewTab as HTMLInputElement).checked).toBe(true);
   expect(settingsColumn.className).toContain('hidden');
   expect(previewColumn.className).toContain('block');
-  expect(previewColumn.contains(payment)).toBe(true);
   fireEvent.click(editTab);
   expect(settingsColumn.contains(screen.getByRole('textbox', { name: 'NTN' }))).toBe(true);
   expect(preview.querySelector('header')).toBeNull();
   expect(preview.className).not.toContain('shadow-card');
   expect(screen.queryByRole('heading', { name: 'Invoice preview' })).toBeNull();
-  expect(previewColumn.contains(payment)).toBe(true);
   expect(screen.getByRole('radio', { name: '58 mm' }).closest('[aria-label="Invoice preview"]')).toBeNull();
 
   expect(screen.getByRole('textbox', { name: 'NTN' })).toBeTruthy();
@@ -76,7 +68,6 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   fireEvent.click(qr);
   fireEvent.click(screen.getByRole('radio', { name: '58 mm' }));
   fireEvent.click(screen.getByRole('radio', { name: 'Professional' }));
-  fireEvent.change(payment, { target: { value: 'bank' } });
   expect(localStorage.getItem('restora-browser-paper-width')).toBe('58');
   expect(localStorage.getItem('restora-receipt-layout')).toBe('professional');
 
@@ -84,7 +75,7 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   expect(html).toContain('Test Grill');
   expect(html).toContain('Visit again');
   expect(html).toContain('professional narrow');
-  expect(html).toContain('Tax (5%)');
+  expect(html).toContain('Tax (15%)');
   expect(html).toContain('Scan to verify this invoice');
 
   const save = screen.getByRole('button', { name: 'Save changes' });
@@ -95,6 +86,7 @@ it('keeps QR settings inside the invoice section and previews unsaved invoice ch
   fireEvent.click(within(footer).getByRole('button', { name: 'Print sample' }));
   await waitFor(() => expect(printSampleReceipt).toHaveBeenCalledWith(expect.objectContaining({
     html: expect.stringContaining('Scan to verify this invoice'),
+    order: expect.objectContaining({ paymentMethod: 'cash', taxRate: 15, tax: 300 }),
     header: expect.objectContaining({
       ntn: '1234567',
       footer: 'Visit again',
