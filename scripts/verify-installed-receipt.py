@@ -41,7 +41,35 @@ def verify_roll(pages):
 
 receipts = {'short': measure('short', 'short-receipt.pdf'), 'long': measure('long', 'installed-app-receipt.pdf')}
 assert receipts['long']['inkHeightMm'] > receipts['short']['inkHeightMm'] + 5, 'Printed content did not grow'
-result = dict(queue=queue, receipts=receipts)
+def verify_orientation():
+    cases = [(58, 40), (80, 40), (80, 79.4), (80, 80), (80, 81), (80, 120)]
+    results = []
+    for paper, height in cases:
+        filename = f'orientation-{paper}-{height}.pdf'
+        with fitz.open(root / filename) as doc:
+            assert len(doc) == 1, f'{filename}: orientation fixture split across pages'
+            page = doc[0]
+            pix = page.get_pixmap(matrix=fitz.Matrix(3, 3), colorspace=fitz.csGRAY)
+            image = Image.frombytes('L', (pix.width, pix.height), pix.samples)
+            bounds = image.point(lambda v: 255 if v < 160 else 0).getbbox()
+            assert bounds, f'{filename}: no orientation marker'
+            left, top, right, bottom = bounds
+            ratio = (right - left) / (bottom - top)
+            assert 8 <= ratio <= 16, f'{filename}: expected horizontal 12:1 marker, got {ratio:.2f}'
+            actual_w = page.rect.width * 25.4 / 72
+            actual_h = page.rect.height * 25.4 / 72
+            exact = abs(actual_w - paper) <= 2 and abs(actual_h - height) <= 2
+            swapped = abs(actual_w - height) <= 2 and abs(actual_h - paper) <= 2
+            assert exact or not swapped, f'{filename}: custom media width/height swapped'
+            if not exact:
+                print(f'::warning::{filename}: driver substituted {actual_w:.1f} x {actual_h:.1f} mm; custom roll dimensions unverified.')
+            results.append(dict(requestedWidthMm=paper, requestedHeightMm=height,
+                                widthMm=round(actual_w, 2), heightMm=round(actual_h, 2),
+                                horizontalMarkerRatio=round(ratio, 2), customMediaMatched=exact))
+    return results
+
+
+result = dict(queue=queue, receipts=receipts, orientation=verify_orientation())
 if queue['narrowFormAccepted'] or any(abs(page['widthMm'] - 80) <= 2 for page in receipts.values()):
     verify_roll(receipts)
 else:
