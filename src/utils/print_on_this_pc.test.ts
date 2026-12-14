@@ -22,7 +22,7 @@ describe('native printing', () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
     vi.mocked(loadPrinterAssignments).mockResolvedValue([{ systemName: 'Custom virtual printer', label: 'Old label', prints: ['receipt'], categoryIds: [], present: true, width: 48, copies: 5 }]);
     expect(await printOnThisPc(order, 'receipt', 'r1')).toBe(true);
-    expect(prepareReceiptDocument).toHaveBeenCalledWith(order, 32, expect.objectContaining({ restaurant: 'Test Grill', branch: 'Main' }), undefined);
+    expect(prepareReceiptDocument).toHaveBeenCalledWith(order, 32, expect.objectContaining({ restaurant: 'Test Grill', branch: 'Main' }), undefined, expect.objectContaining({ darkerText: true }));
     expect(invoke).toHaveBeenCalledWith('native_print', { request: expect.objectContaining({
       printer: 'Custom virtual printer', width: 32, copies: 1, receiptDocument: { html: '<html>Receipt</html>', heightMm: 120 },
     }) });
@@ -36,7 +36,7 @@ describe('native printing', () => {
       restaurant: 'Unsaved name',
       layout: 'professional',
       showVerificationQr: true,
-    }), undefined);
+    }), undefined, expect.objectContaining({ darkerText: true }));
   });
   it('identifies completed destinations when only part of a print request succeeds', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
