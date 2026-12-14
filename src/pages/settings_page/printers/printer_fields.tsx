@@ -5,7 +5,7 @@ import type MenuCategory from '../../../types/menu_category';
 import Checkbox from '../../../ui/checkbox';
 import PrinterCategories from './printer_categories';
 
-export default function PrinterFields({ categories, register, control, errors }: FormComponentProps & { categories: MenuCategory[] }) {
+export default function PrinterFields({ categories, register, control, errors, nativeCalibration = false }: FormComponentProps & { categories: MenuCategory[]; nativeCalibration?: boolean }) {
   return (
     <>
       <Input label="Printer name" maxLength={30} error={errors.label?.message as string} {...register('label')} />
@@ -20,6 +20,17 @@ export default function PrinterFields({ categories, register, control, errors }:
           {...register('width', { valueAsNumber: true })} />
         <p className="text-sm text-muted">Use the same roll in Windows printer preferences. A narrower driver setting limits the printable width.</p>
       </div>
+      {nativeCalibration && <fieldset className="flex flex-col gap-3">
+        <legend className="mb-1 text-sm font-medium text-ink">Print calibration</legend>
+        <p className="text-sm text-muted">Extra space in millimetres, on this printer only. Start at 0 and increase the affected edge if text is cut off.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Input label="Top (mm)" type="number" min={0} max={10} step={0.5} {...register('calibration.top', { valueAsNumber: true })} />
+          <Input label="Bottom (mm)" type="number" min={0} max={10} step={0.5} {...register('calibration.bottom', { valueAsNumber: true })} />
+          <Input label="Left (mm)" type="number" min={0} max={8} step={0.5} {...register('calibration.left', { valueAsNumber: true })} />
+          <Input label="Right (mm)" type="number" min={0} max={8} step={0.5} {...register('calibration.right', { valueAsNumber: true })} />
+        </div>
+        <Checkbox label="Darker text for thermal printing" {...register('calibration.darkerText')} />
+      </fieldset>}
     </>
   );
 }
