@@ -13,8 +13,8 @@ export default function PrinterCategories({ register, control, categories }: Pri
   if (!prints.includes('kitchen') || !categories.length) return null;
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
-      <legend className="mb-2 text-heading text-ink">Only these categories</legend>
-      <p className="text-sm text-muted">Kitchen slips only. Leave all unchecked to print every dish.</p>
+      <legend className="text-heading text-ink">Only these categories</legend>
+      <p className="mb-1 text-sm text-muted">Kitchen slips only. Leave all unchecked to print every dish.</p>
       <div className="grid grid-cols-2 gap-x-3 gap-y-2">
         {categories.map((category) => (
           <Checkbox key={category._id} className="min-w-0 break-words" label={category.name} value={category._id} {...register('categoryIds')} />
