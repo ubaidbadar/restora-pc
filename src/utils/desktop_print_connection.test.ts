@@ -17,7 +17,7 @@ vi.mock('./print_order', async (importOriginal) => ({
   ...await importOriginal<typeof import('./print_order')>(),
   mountPrintFrame: (html: string) => ({
     frame: document.createElement('iframe'),
-    ready: Promise.resolve({ doc: new DOMParser().parseFromString(html, 'text/html'), heightMm: 120 }),
+    ready: Promise.resolve({ doc: new DOMParser().parseFromString(html, 'text/html'), heightMm: 119.5, pageHeightMm: 120 }),
   }),
 }));
 vi.mock('../config/api', () => ({ default: { post: vi.fn(), patch: vi.fn() } }));
