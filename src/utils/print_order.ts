@@ -223,7 +223,11 @@ export function mountPrintFrame(html: string, paper: '58' | '80') {
         return;
       }
       // The narrow measurement viewport must not reserve space for a scrollbar.
-      doc.documentElement.style.scrollbarWidth = 'none';
+      const viewport = doc.createElement('style');
+      viewport.id = 'restora-print-viewport';
+      doc.getElementById(viewport.id)?.remove();
+      viewport.textContent = 'html { scrollbar-width:none; }';
+      doc.head.appendChild(viewport);
       void receiptReady(doc).then(() => {
         const body = doc.body;
         const bounds = body.getBoundingClientRect();
