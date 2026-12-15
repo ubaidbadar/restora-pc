@@ -22,9 +22,9 @@
     "pages/settings_page/settings_sections.tsx": "4b6bfa5dab6e38b2796157b64a7b5ad4b9c3613e49c7fa8226d1795ed6e6f456",
     "ui/tabs.tsx": "7625a3dff32a0ea1df3582597ce6957d0bbe370ff003a5bd9f4e867c41fcde7e",
     "utils/browser_paper_width.ts": "e58104b304c61261243e9003968ad35c73fbf222ce749e744dab9cd3934485c3",
-    "utils/print_order.ts": "9ead6bcfa9992e08dbf7d7edfc25680235fe1f4d3c0a28170d8a199f9b8fb0fd",
+    "utils/print_order.ts": "bcf0ee4523bcbe13c3ceeb82d4d4b78a678cfcdf4f3267cc7c30828b0aa0b8b8",
     "utils/receipt_calibration.ts": "471bbaa7c8a9364542d95a613223764f8f4fb5b45d670af8cc6df315fb5cd59a",
-    "utils/kitchen_print.ts": "b2982c267d5021baa136eac81bc86e6bc5822a23568cb523fed55d96489e45d1",
+    "utils/kitchen_print.ts": "e5a5a790621e5642c2e282e3ed00948772b86dbac14da4f33891a19a3305de02",
     "utils/payment_breakdown.ts": "c4ae79dad069ebe75163c728dbb4c5cb75390e589706a03fe35dceb4a834533a",
     "utils/invoice_verification.ts": "25fa11b7abe79d4ed4a6ce4999d53d7aa97cc21145e7ad328eb61d4502744db6",
     "utils/invoice/invoice.ts": "a49091341dd53ec7794dcceee88df7569570ed0e0eec4768bf7a82883f7745df",
@@ -33,5 +33,9 @@
     "utils/invoice/plus-jakarta-sans.woff2": "153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79",
     "utils/invoice/plus-jakarta-sans-LICENSE.txt": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af",
     "pages/settings_page/printers/receipt_layout.tsx": "1fed3d908f343dd1fa1564af170b38a8d65b0612c1e6cedd0b5d2f5b682a36ef"
+  },
+  "sourceOverrides": {
+    "utils/print_order.ts": "1859ea1055db10d0b0bcd737a688f14f5a403664",
+    "utils/kitchen_print.ts": "1859ea1055db10d0b0bcd737a688f14f5a403664"
   }
 }
