@@ -39,6 +39,7 @@ it('keeps margins visible, resets them from the heading, and protects amounts on
   expect(categories.querySelector('.grid-cols-2')).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'Drinks' })).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'Karahi' })).toBeTruthy();
+  expect(screen.getByText('Applies to kitchen slips only. Select categories to limit what prints; leave all unchecked to print every dish.')).toBeTruthy();
 
   for (const side of ['Left', 'Right']) {
     fireEvent.change(screen.getByLabelText(side + ' (mm)'), { target: { value: '8' } });
