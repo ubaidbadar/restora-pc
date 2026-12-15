@@ -604,7 +604,7 @@ body {
 
 /* Preserve readable amounts and a square QR on narrow rolls. */
 body.narrow { width: 58mm; }
-.narrow .receipt { padding-inline: 3mm; }
+.narrow .receipt { padding-inline: 3mm; container-type: inline-size; }
 .narrow .items-table thead th { font-size: 7px; letter-spacing: 0; }
 .narrow .items-table thead th:first-child { width: 38%; }
 .narrow .items-table thead th:nth-child(2) { width: 11%; }
@@ -616,4 +616,15 @@ body.narrow { width: 58mm; }
 .narrow .paid-stamp-method { font-size: 8px; letter-spacing: .08em; }
 .narrow .footer { flex-wrap: wrap; }
 .professional.narrow .print-meta { flex-wrap: wrap; gap: 4px; }
+
+/* On a 58 mm roll, large side margins can leave only 32 mm for the table.
+   Reserve room for Qty and four-digit rates before wrapping dish names. */
+@container (max-width: 150px) {
+  .narrow .items-table thead th:first-child { width: auto; }
+  .narrow .items-table thead th:nth-child(2) { width: 18px; }
+  .narrow .items-table thead th:nth-child(3) { width: 33px; }
+  .narrow .items-table thead th:nth-child(4) { width: 37px; }
+  .narrow .total-row { flex-wrap: wrap; }
+  .narrow .total-value { margin-left: auto; }
+}
 `;

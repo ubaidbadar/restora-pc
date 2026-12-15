@@ -94,7 +94,7 @@ fn required_paper_height(content: &[Block], columns: usize) -> i16 {
             }
         }
     }
-    (height * 10.0).ceil().clamp(300.0, 30000.0) as i16
+    (height * 10.0).ceil().min(30000.0) as i16
 }
 
 #[derive(serde::Serialize)]
@@ -103,48 +103,82 @@ pub struct PrinterGeometry {
     paper_width_mm: f64,
     printable_width_mm: f64,
     left_mm: f64,
+    #[serde(skip)]
+    vertical_gap_mm: f64,
 }
 
 #[cfg(windows)]
 pub fn printer_geometry(printer: &str) -> Option<PrinterGeometry> {
     use windows::Win32::Graphics::Gdi::*;
-    use windows::core::{HSTRING, PCWSTR, w};
-    let name = HSTRING::from(printer);
-    let dc = unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) };
-    if dc.is_invalid() { return None; }
+    // A saved landscape preference can make the roll appear as wide as
+    // the previous ticket was long. Probe portrait without changing stock.
+    let dc = receipt_dc(&windows::core::HSTRING::from(printer), None)?;
+    let geometry = read_geometry(dc);
+    let _ = unsafe { DeleteDC(dc) };
+    geometry
+}
+
+#[cfg(windows)]
+fn read_geometry(dc: windows::Win32::Graphics::Gdi::HDC) -> Option<PrinterGeometry> {
+    use windows::Win32::Graphics::Gdi::*;
     let dpi = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
     let physical = unsafe { GetDeviceCaps(Some(dc), PHYSICALWIDTH) };
     let printable = unsafe { GetDeviceCaps(Some(dc), HORZRES) };
     let left = unsafe { GetDeviceCaps(Some(dc), PHYSICALOFFSETX) };
-    let _ = unsafe { DeleteDC(dc) };
+    let dy = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSY) };
+    let physical_h = unsafe { GetDeviceCaps(Some(dc), PHYSICALHEIGHT) };
+    let printable_h = unsafe { GetDeviceCaps(Some(dc), VERTRES) };
     if dpi <= 0 || physical <= 0 || printable <= 0 || left < 0 { return None; }
     let mm = |dots: i32| f64::from(dots) * 25.4 / f64::from(dpi);
     Some(PrinterGeometry {
         paper_width_mm: mm(physical),
         printable_width_mm: mm(printable),
         left_mm: mm(left),
+        vertical_gap_mm: if dy > 0 && printable_h > 0 && physical_h > printable_h {
+            f64::from(physical_h - printable_h) * 25.4 / f64::from(dy)
+        } else { 0.0 },
     })
 }
 
 #[cfg(not(windows))]
 pub fn printer_geometry(_printer: &str) -> Option<PrinterGeometry> { None }
 
+// Use the same validated portrait form for layout and final output. This
+// measurement creates a DC only. No spool job exists before StartDocW.
 #[cfg(windows)]
-pub fn configured_columns(printer: &str) -> Result<usize, String> {
+fn thermal_dc(printer: &str, length: i16) -> Result<windows::Win32::Graphics::Gdi::HDC, String> {
     use windows::Win32::Graphics::Gdi::*;
-    use windows::core::{HSTRING, PCWSTR, w};
-    let name = HSTRING::from(printer);
-    let dc = unsafe { CreateDCW(w!("WINSPOOL"), &name, PCWSTR::null(), None) };
-    if dc.is_invalid() { return Err("Cannot read Windows printer settings".into()); }
-    let dpi = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
-    let printable = unsafe { GetDeviceCaps(Some(dc), HORZRES) };
+    use windows::core::HSTRING;
+    let geometry = printer_geometry(printer).ok_or("Cannot read thermal printer settings")?;
+    if !(30.0..=100.0).contains(&geometry.paper_width_mm) {
+        return Err("Windows paper settings changed. Check the selected roll".into());
+    }
+    let width = (geometry.paper_width_mm * 10.0).round() as i16;
+    let height = length.checked_add((geometry.vertical_gap_mm * 10.0).ceil() as i16)
+        .ok_or("Thermal form exceeds Windows length limits")?;
+    let dc = receipt_dc(&HSTRING::from(printer), Some((width, height)))
+        .ok_or("Windows rejected the receipt length. Check the roll form")?;
+    let cap = |index| unsafe { GetDeviceCaps(Some(dc), index) };
+    if !matches_form(cap(PHYSICALWIDTH), cap(LOGPIXELSX), width)
+        || !matches_form(cap(PHYSICALHEIGHT), cap(LOGPIXELSY), height) {
+        let _ = unsafe { DeleteDC(dc) };
+        return Err("Driver changed the receipt size or orientation. Check portrait roll settings".into());
+    }
+    Ok(dc)
+}
+
+#[cfg(windows)]
+pub fn job_geometry(printer: &str, height_mm: f64) -> Result<Option<PrinterGeometry>, String> {
+    use windows::Win32::Graphics::Gdi::DeleteDC;
+    if !(0.1..=2700.0).contains(&height_mm) { return Err("Invalid receipt length".into()); }
+    let dc = thermal_dc(printer, (height_mm * 10.0).round() as i16)?;
+    let geometry = read_geometry(dc);
     let _ = unsafe { DeleteDC(dc) };
-    if dpi <= 0 || printable <= 0 { return Err("Invalid Windows paper settings".into()); }
-    Ok(if i64::from(printable) * 254 < i64::from(dpi) * 600 { 32 } else { 48 })
+    Ok(geometry)
 }
 
 #[cfg(not(windows))]
-pub fn configured_columns(_printer: &str) -> Result<usize, String> {
+pub fn job_geometry(_: &str, _: f64) -> Result<Option<PrinterGeometry>, String> {
     Err("Windows printing requires Windows".into())
 }
 
@@ -161,7 +195,7 @@ fn configured_receipt_dc(printer: &windows::core::HSTRING, height: i16) -> windo
     if dpi > 0 && physical > 0 {
         let width = (i64::from(physical) * 254 / i64::from(dpi)) as i16;
         if (400..=1000).contains(&width)
-            && let Some(custom) = receipt_dc(printer, width, height)
+            && let Some(custom) = receipt_dc(printer, Some((width, height)))
         {
             let _ = unsafe { DeleteDC(dc) };
             return custom;
@@ -171,7 +205,7 @@ fn configured_receipt_dc(printer: &windows::core::HSTRING, height: i16) -> windo
 }
 
 #[cfg(windows)]
-fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16) -> Option<windows::Win32::Graphics::Gdi::HDC> {
+fn receipt_dc(printer: &windows::core::HSTRING, form: Option<(i16, i16)>) -> Option<windows::Win32::Graphics::Gdi::HDC> {
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Graphics::Printing::{ClosePrinter, DocumentPropertiesW, OpenPrinterW, PRINTER_HANDLE};
     use windows::core::{PCWSTR, w};
@@ -185,17 +219,27 @@ fn receipt_dc(printer: &windows::core::HSTRING, width: i16, height: i16) -> Opti
         // DM_OUT_BUFFER=2, DM_IN_BUFFER=8, IDOK=1. Private driver bytes remain intact.
         if unsafe { DocumentPropertiesW(None, handle, printer, Some(ptr), None, 2) } != 1 { return None; }
         unsafe {
-            (*ptr).dmFields = ((*ptr).dmFields | DM_PAPERSIZE | DM_PAPERWIDTH | DM_PAPERLENGTH | DM_ORIENTATION | DM_COPIES) & !DM_FORMNAME;
-            (*ptr).Anonymous1.Anonymous1.dmPaperSize = 0;
-            (*ptr).Anonymous1.Anonymous1.dmPaperWidth = width;
-            (*ptr).Anonymous1.Anonymous1.dmPaperLength = height;
+            (*ptr).dmFields |= DM_ORIENTATION | DM_COPIES;
+            if let Some((width, height)) = form {
+                (*ptr).dmFields = ((*ptr).dmFields | DM_PAPERSIZE | DM_PAPERWIDTH | DM_PAPERLENGTH) & !DM_FORMNAME;
+                (*ptr).Anonymous1.Anonymous1.dmPaperSize = 0;
+                (*ptr).Anonymous1.Anonymous1.dmPaperWidth = width;
+                (*ptr).Anonymous1.Anonymous1.dmPaperLength = height;
+                (*ptr).dmFormName = [0; 32];
+            }
             (*ptr).Anonymous1.Anonymous1.dmOrientation = 1;
             (*ptr).Anonymous1.Anonymous1.dmCopies = 1;
-            (*ptr).dmFormName = [0; 32];
+            if (*ptr).dmFields.contains(DM_SCALE) {
+                (*ptr).Anonymous1.Anonymous1.dmScale = 100;
+            }
         }
         let mut validated = vec![0u64; buffer.len()];
         let out = validated.as_mut_ptr().cast::<DEVMODEW>();
         if unsafe { DocumentPropertiesW(None, handle, printer, Some(out), Some(ptr), 10) } != 1 { return None; }
+        if unsafe { (*out).Anonymous1.Anonymous1.dmOrientation == 2 ||
+            ((*out).dmFields.contains(DM_SCALE) && (*out).Anonymous1.Anonymous1.dmScale != 100) } {
+            return None;
+        }
         let dc = unsafe { CreateDCW(w!("WINSPOOL"), printer, PCWSTR::null(), Some(out)) };
         if dc.is_invalid() { None } else { Some(dc) }
     })();
@@ -604,21 +648,55 @@ pub fn submit_receipt(_printer: &str, _image: &image::RgbImage, _columns: usize)
 
 #[cfg(windows)]
 pub fn submit_receipt(printer: &str, image: &image::RgbImage, columns: usize) -> Result<(), String> {
-    print_receipt(printer, image, columns, None)
+    print_receipt(printer, image, columns, None, None)
+}
+
+#[cfg(not(windows))]
+pub fn submit_thermal(_: &str, _: &image::RgbImage, _: f64, _: f64) -> Result<(), String> {
+    Err("Windows driver printing requires Windows".into())
 }
 
 #[cfg(windows)]
-fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output: Option<&str>) -> Result<(), String> {
+pub fn submit_thermal(printer: &str, image: &image::RgbImage, width: f64, height: f64) -> Result<(), String> {
+    print_receipt(printer, image, 0, None, Some((width, height)))
+}
+
+// DEVMODE dimensions are tenths of a millimetre. Check both axes after
+// driver validation so a wider substitute form cannot re-centre the image.
+#[cfg(any(windows, test))]
+fn matches_form(dots: i32, dpi: i32, tenths_mm: i16) -> bool {
+    let expected = (f64::from(dpi) * f64::from(tenths_mm) / 254.0).round() as i32;
+    dots > 0 && dots.abs_diff(expected) <= (dpi / 25).max(2) as u32
+}
+
+#[cfg(any(windows, test))]
+fn thermal_length(width: f64, height: f64, pixels: (u32, u32)) -> Result<i16, String> {
+    let aspect_height = width * f64::from(pixels.1) / f64::from(pixels.0);
+    if !(30.0..=80.0).contains(&width) || !height.is_finite() || height <= 0.0
+        || height > 2700.0 || (aspect_height - height).abs() > 0.5 {
+        return Err("Inconsistent thermal artwork dimensions".into());
+    }
+    Ok((height * 10.0).round() as i16)
+}
+
+#[cfg(windows)]
+fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output: Option<&str>, measured: Option<(f64, f64)>) -> Result<(), String> {
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Storage::Xps::{AbortDoc, DOCINFOW, EndDoc, EndPage, StartDocW, StartPage};
     use windows::core::{HSTRING, PCWSTR, w};
 
     let name = HSTRING::from(printer);
     let output = output.map(HSTRING::from);
-    let content_mm = if columns == 32 { 48.0 } else { 72.0 };
-    let height_mm = content_mm * f64::from(image.height()) / f64::from(image.width());
-    let paper_height = ((height_mm + 2.0) * 10.0).ceil().clamp(300.0, 30000.0) as i16;
-    let dc = configured_receipt_dc(&name, paper_height);
+    let (content_mm, height_mm) = measured.unwrap_or_else(|| {
+        let mm = if columns == 32 { 48.0 } else { 72.0 };
+        (mm, mm * f64::from(image.height()) / f64::from(image.width()))
+    });
+    let paper_height = thermal_length(content_mm, height_mm, image.dimensions())?;
+    let dc = if measured.is_some() {
+        thermal_dc(printer, paper_height)?
+    } else {
+        configured_receipt_dc(&name, paper_height)
+    };
     if dc.is_invalid() { return Err("Cannot open Windows printer driver".into()); }
     let result = (|| {
         let dx = unsafe { GetDeviceCaps(Some(dc), LOGPIXELSX) };
@@ -626,8 +704,16 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
         let page_w = unsafe { GetDeviceCaps(Some(dc), HORZRES) };
         let page_h = unsafe { GetDeviceCaps(Some(dc), VERTRES) };
         if dx <= 0 || dy <= 0 || page_w <= 0 || page_h <= 0 { return Err("Invalid printer paper settings".into()); }
-        let width = ((f64::from(dx) * content_mm / 25.4).round() as i32).min(page_w);
-        let height = (f64::from(width) * f64::from(image.height()) / f64::from(image.width()) * f64::from(dy) / f64::from(dx)).ceil() as i32;
+        let requested = (f64::from(dx) * content_mm / 25.4).round() as i32;
+        let height = (f64::from(dy) * height_mm / 25.4).round() as i32;
+        if measured.is_some() && requested > page_w + 1 {
+            return Err("Printable width changed after layout. Check the roll before retrying".into());
+        }
+        let raster = unsafe { GetDeviceCaps(Some(dc), RASTERCAPS) } as u32;
+        let direct = raster & RC_STRETCHDIB == 0 && raster & RC_DIBTODEV != 0;
+        // Allow a single dot of driver rounding, never fit to a smaller form.
+        let height = if height == page_h + 1 { page_h } else { height };
+        let width = requested.min(page_w);
         let top = 0;
         if width <= 0 || height <= 0 || height + top > page_h {
             return Err("Receipt does not fit the selected driver paper; choose a longer receipt form".into());
@@ -665,11 +751,15 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
         let draw = (|| {
             if unsafe { StartPage(dc) } <= 0 { return Err("Windows could not begin receipt page".into()); }
             let copied = unsafe {
-                StretchDIBits(dc, (page_w - width) / 2, top, width, height,
-                    0, 0, width, height,
-                    Some(pixels.as_ptr().cast()), &info, DIB_RGB_COLORS, SRCCOPY)
+                if direct {
+                    SetDIBitsToDevice(dc, (page_w - width) / 2, top, width as u32, height as u32,
+                        0, 0, 0, height as u32, pixels.as_ptr().cast(), &info, DIB_RGB_COLORS)
+                } else {
+                    StretchDIBits(dc, (page_w - width) / 2, top, width, height,
+                        0, 0, width, height, Some(pixels.as_ptr().cast()), &info, DIB_RGB_COLORS, SRCCOPY)
+                }
             };
-            if copied <= 0 { return Err("Windows could not render receipt artwork".into()); }
+            if copied != height { return Err("Windows did not render every receipt row".into()); }
             if unsafe { EndPage(dc) } <= 0 || unsafe { EndDoc(dc) } <= 0 { return Err("Windows could not complete receipt".into()); }
             Ok(())
         })();
@@ -691,7 +781,72 @@ mod receipt_artwork_tests {
         let output = std::env::var("RESTORA_TEST_PDF_OUTPUT").unwrap();
         let png = std::fs::read(std::env::var("RESTORA_TEST_RECEIPT_PNG").unwrap()).unwrap();
         let image = decode_receipt(&png).unwrap();
-        print_receipt(&printer, &image, 48, Some(&output)).unwrap();
+        print_receipt(&printer, &image, 48, Some(&output), None).unwrap();
+    }
+    #[test]
+    #[ignore = "requires generated Chromium artwork"]
+    fn thermal_dot_grid() {
+        let root = std::path::PathBuf::from(std::env::var("RESTORA_RECEIPT_QA_DIR").unwrap());
+        for (columns, mm) in [(32, 48.0), (48, 72.0)] {
+            let profiles: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(root.join(format!("calibrated-{columns}.json"))).unwrap()
+            ).unwrap();
+            for sample in profiles.as_array().unwrap() {
+                let layout = sample["layout"].as_str().unwrap();
+                let height = sample["heightMm"].as_f64().unwrap();
+                let path = root.join(format!("thermal-{columns}-{layout}.png"));
+                let image = decode_receipt(&std::fs::read(path).unwrap()).unwrap();
+                thermal_length(mm, height, image.dimensions()).unwrap();
+                let dots = |length: f64| (length * 203.0 / 25.4).round() as u32;
+                let grid = sharp_bitmap(&image, dots(mm), dots(height));
+                assert!(grid.pixels().all(|p| p.0 == [0; 3] || p.0 == [255; 3]));
+                assert!(grid.pixels().any(|p| p.0 == [0; 3]));
+                grid.save(root.join(format!("dots-{columns}-{layout}.png"))).unwrap();
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "submits one real job to the explicitly named thermal queue"]
+    fn physical_thermal_sample() {
+        let printer = std::env::var("RESTORA_THERMAL_QUEUE").unwrap();
+        let path = std::env::var("RESTORA_THERMAL_SAMPLE").unwrap();
+        let image = decode_receipt(&std::fs::read(path).unwrap()).unwrap();
+        let geometry = printer_geometry(&printer).unwrap();
+        let width = std::env::var("RESTORA_THERMAL_WIDTH_MM").unwrap().parse::<f64>().unwrap();
+        assert!(width <= geometry.printable_width_mm + 0.1);
+        let height = (width * f64::from(image.height()) * 10.0 / f64::from(image.width())).ceil() / 10.0;
+        println!("Submitting {width} x {height} mm to {printer}. Inspect the physical output.");
+        submit_thermal(&printer, &image, width, height).unwrap();
+    }
+
+    #[test]
+    fn validates_physical_media_separately_from_head_width() {
+        for dpi in [180, 203, 300, 600] {
+            for width in [58, 80] {
+                for length in [18, 35, 58, 80, 150, 2500] {
+                    let dots = |mm: i32| (mm * dpi * 10 + 127) / 254;
+                    assert!(matches_form(dots(width), dpi, (width * 10) as i16));
+                    assert!(matches_form(dots(length), dpi, (length * 10) as i16));
+                    if width != length {
+                        assert!(!matches_form(dots(length), dpi, (width * 10) as i16));
+                    }
+                }
+            }
+        }
+        assert!(!matches_form(640, 203, 580));
+        assert!(!matches_form(2398, 203, 350));
+    }
+
+    #[test]
+    fn thermal_lengths_follow_content_including_short_and_square_jobs() {
+        for width in [48, 71, 72] {
+            for height in [18, width, 182] {
+                assert_eq!(thermal_length(width as f64, height as f64, (width * 8, height * 8)), Ok((height * 10) as i16));
+            }
+        }
+        assert!(thermal_length(72.0, 18.0, (144, 576)).is_err());
     }
     #[test]
     fn rejects_bad_png_and_preserves_dark_raster_pixels() {

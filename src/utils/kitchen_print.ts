@@ -1,6 +1,7 @@
 import jakarta from './invoice/plus-jakarta-sans.woff2?inline';
 import jetbrains from './invoice/jetbrains-mono.woff2?inline';
 import type { KitchenLayout } from '@shared/restaurant_settings';
+import { kitchenLineKey } from '@shared/kitchen_changes';
 import ORDER_TYPE_LABELS from '../constants/order_type_labels';
 import type Order from '../types/order';
 import type OrderItem from '../types/order_item';
@@ -22,13 +23,6 @@ const itemState = (item: OrderItem): ItemState => {
   return prefix === 'CANCEL' ? 'cancel' : prefix === 'NEW' ? 'new' : prefix === 'ALREADY SENT' ? 'sent' : 'plain';
 };
 const itemName = (item: OrderItem) => item.name.replace(/^(?:CANCEL|NEW|ALREADY SENT)\s+/i, '');
-const lineKey = (item: OrderItem) => [
-  item.itemId,
-  item.sizeId ?? item.sizeName ?? '',
-  (item.addonIds?.length ? [...item.addonIds] : (item.addons ?? []).map(addon => addon.name)).sort().join(','),
-  item.note ?? '',
-].join('|');
-
 function ticketEvent(order: Order): TicketEvent {
   const suffix = String(order.dailyToken).match(/\s+(CHANGED|UPDATED|CANCELLED|REPRINT)$/i)?.[1]?.toUpperCase();
   if (order.status === 'cancelled' || order.cancellation || suffix === 'CANCELLED') return 'cancelled';
@@ -51,7 +45,7 @@ function updatedRows(items: OrderItem[]): KitchenRow[] {
   const modified: KitchenRow[] = [];
 
   for (const oldItem of cancelled) {
-    const nextItem = added.find(item => !pairedNew.has(item) && lineKey(item) === lineKey(oldItem));
+    const nextItem = added.find(item => !pairedNew.has(item) && kitchenLineKey(item) === kitchenLineKey(oldItem));
     if (!nextItem) continue;
     pairedOld.add(oldItem);
     pairedNew.add(nextItem);
@@ -194,6 +188,7 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
     '.qty-arrow{display:block;width:1em;height:1em;flex:none}',
     '.diff-tag--void{background:#fff;border-style:dashed;border-color:#666;color:#555}',
     '.is-void .item-qty,.is-void .item-name,.is-void .item-mod,.is-void .item-note{text-decoration:line-through;color:#666}',
+    '.cancelled .items-table tbody td,.cancelled .item-qty,.cancelled .item-name,.cancelled .item-mod,.cancelled .item-note{color:#555}',
     '.is-unchanged .item-qty,.is-unchanged .item-name,.is-unchanged .item-mod{color:#555}',
     '.footer{padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9px;font-weight:600;line-height:1.15;color:#444}',
     '.lite .kot{padding:3mm}',

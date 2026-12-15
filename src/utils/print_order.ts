@@ -175,9 +175,9 @@ export default function printOrder(order: Order, kind: 'kitchen' | 'receipt') {
   printDocument(buildPrintHtml(order, kind, paper === '58' ? 32 : 48), paper);
 }
 
-/** Use the same 2 mm feed allowance in preview, browser and WebView2. */
+/** Margins are already in the measured body. Round up to DEVMODE tenths of a millimetre. */
 export function rollHeightMm(cssHeight: number) {
-  return Math.ceil((cssHeight * 25.4 / 96 + 2) * 10) / 10;
+  return Math.ceil(cssHeight * 254 / 96) / 10;
 }
 
 /** Match the square Light logo to the details, with a cap to leave room for text. */

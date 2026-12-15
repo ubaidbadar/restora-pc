@@ -1,29 +1,47 @@
 import { invoke } from '@tauri-apps/api/core';
-import { loadPrinterCalibration, type PrinterCalibration } from './receipt_calibration';
+import { defaultPrintWidth, loadPrinterCalibration, type PrinterCalibration } from './receipt_calibration';
 export { calibratedReceiptHtml, loadPrinterCalibration, savePrinterCalibration, printerCalibrationSchema, type PrinterCalibration } from './receipt_calibration';
 
 type PrinterGeometry = { paperWidthMm: number; printableWidthMm: number; leftMm: number };
+export type PrintProfile = PrinterCalibration & { printableMm?: number; printableLeftMm?: number; printer?: string };
 
-// The template already has at least 3 mm of padding on each side. Reserve
-// only the additional nonprintable area reported for a matching narrow form.
-export function fitPrinterCalibration(calibration: PrinterCalibration, paper: number, geometry: unknown): PrinterCalibration {
-  if (!geometry || typeof geometry !== 'object') return calibration;
-  const { paperWidthMm, printableWidthMm, leftMm } = geometry as PrinterGeometry;
-  if (![paperWidthMm, printableWidthMm, leftMm].every(Number.isFinite)
-      || Math.abs(paperWidthMm - paper) > 3 || printableWidthMm <= 0
-      || leftMm < 0 || leftMm + printableWidthMm > paperWidthMm + 0.5) return calibration;
-  const rightMm = Math.max(0, paperWidthMm - leftMm - printableWidthMm);
-  const extra = (margin: number) => Math.max(0, Math.ceil((margin - 3) * 10) / 10);
-  const left = calibration.left + extra(leftMm);
-  const right = calibration.right + extra(rightMm + Math.max(0, paper - paperWidthMm));
-  // An implausible driver geometry must not collapse the receipt.
-  if (left + right > paper - 30) return calibration;
-  return { ...calibration, left, right };
+export function fitPrinterCalibration(calibration: PrinterCalibration, paper: 58 | 80, geometry: PrinterGeometry): PrintProfile {
+  const { paperWidthMm, printableWidthMm, leftMm } = geometry;
+  if (![paperWidthMm, printableWidthMm, leftMm].every(Number.isFinite) || leftMm < 0 ||
+      printableWidthMm < 30 || leftMm + printableWidthMm > paperWidthMm + 0.5) {
+    throw Error('Windows reported an invalid printable area. Check the selected printer.');
+  }
+  if (paperWidthMm > 100) return calibration;
+  // Some drivers advertise a borderless nominal roll instead of the print
+  // head. Only use the conservative roll estimate in that ambiguous case.
+  const borderless = Math.abs(paperWidthMm - paper) < 0.6 && Math.abs(printableWidthMm - paperWidthMm) < 0.2;
+  const printableMm = borderless ? Math.min(defaultPrintWidth(paper), printableWidthMm) : Math.min(paper, printableWidthMm);
+  // Preview includes physical offsets. In GDI the origin is already printable.
+  const printableLeftMm = leftMm + (printableWidthMm - printableMm) / 2 + (paper - paperWidthMm) / 2;
+  return { ...calibration, printableMm, printableLeftMm };
 }
 
-export async function printCalibration(scope: string, printer: string, width: 32 | 48) {
-  const calibration = loadPrinterCalibration(scope, printer);
-  const geometry = await invoke<PrinterGeometry | null>('native_printer_geometry', { printer }).catch(() => null);
-  return fitPrinterCalibration(calibration, width === 32 ? 58 : 80, geometry);
+async function geometryFor(printer: string, heightMm?: number) {
+  const geometry = await invoke<PrinterGeometry | null>('native_printer_geometry', { printer, heightMm });
+  if (!geometry) throw Error('Cannot read Windows paper settings. Check the printer before retrying.');
+  return geometry;
 }
 
+// One snapshot for the template choice and printable area. The Windows
+// queue owns the loaded roll. A saved width only selects fixed-sheet layout.
+export async function printTarget(scope: string, printer: string, selected: 32 | 48 = 48, saved?: PrinterCalibration) {
+  const geometry = await geometryFor(printer);
+  const width: 32 | 48 = geometry.paperWidthMm > 100 ? selected : geometry.paperWidthMm < 65 ? 32 : 48;
+  const profile = fitPrinterCalibration(saved ?? loadPrinterCalibration(scope, printer), width === 32 ? 58 : 80, geometry);
+  return { width, calibration: profile.printableMm === undefined ? profile : { ...profile, printer } };
+}
+
+export async function measuredProfile(profile: PrintProfile, width: 32 | 48, heightMm: number) {
+  if (!profile.printer) return profile;
+  const geometry = await geometryFor(profile.printer, heightMm);
+  const revised = fitPrinterCalibration({ darkerText: profile.darkerText, margins: profile.margins }, width === 32 ? 58 : 80, geometry);
+  if (!revised.printableMm || (geometry.paperWidthMm < 65) !== (width === 32)) {
+    throw Error('Printer paper changed during layout. Check the roll before retrying.');
+  }
+  return { ...revised, printer: profile.printer };
+}

@@ -44,9 +44,12 @@ export default function PrinterRow({ agent, printer, categories, onSaved }: Prin
       <FormDrawer
         title={printer.systemName}
         schema={printerSchema}
-        defaultValues={{ label: printer.label, width: printer.width, prints: printer.prints, categoryIds: printer.categoryIds }}
+        defaultValues={{ calibration: printer.calibration ?? { darkerText: true }, label: printer.label, width: printer.width, prints: printer.prints, categoryIds: printer.categoryIds }}
         onSave={(values) =>
-          api.patch(`/print-agents/${agent._id}/printers/${encodeURIComponent(printer.systemName)}`, { ...printerSchema.parse(values), copies: printer.copies }).then((res) => {
+          api.patch<PrintAgent>(`/print-agents/${agent._id}/printers/${encodeURIComponent(printer.systemName)}`, { ...printerSchema.parse(values), copies: printer.copies }).then((res) => {
+            if (!res.data.printers.find(p => p.systemName === printer.systemName)?.calibration) {
+              throw Error('Printer layout could not be saved. Try again after the server updates.');
+            }
             onSaved(res.data);
             toast.success('Printer saved');
           })

@@ -1,5 +1,4 @@
-import printerWidth from './printer_width';
-import { printCalibration } from './printer_calibration';
+import { printTarget } from './printer_calibration';
 import getCache from '../store/get_cache';
 import useAuthStore from '../store/auth_store';
 import type Menu from '../types/menu';
@@ -76,8 +75,7 @@ export default async function printOnThisPc(order: Order, kind: 'kitchen' | 'rec
           failures.push(`Windows cannot find “${name}”. Choose another printer in Settings → Printing.`);
           continue;
         }
-        const width = await printerWidth(name, options?.width ?? printer?.width);
-        const calibration = await printCalibration(scope, name, width);
+        const { width, calibration } = await printTarget(scope, name, options?.width ?? printer?.width, assignments.find(p => p.systemName === name)?.calibration);
         const printableOrder = { ...order, items };
         const kitchenLayout = options?.kitchenLayout ?? workplace?.settings.kitchen?.layout ?? 'standard';
         const receiptDocument = kind === 'receipt'

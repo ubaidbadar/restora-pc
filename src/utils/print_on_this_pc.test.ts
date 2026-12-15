@@ -15,7 +15,7 @@ vi.mock('./offline_db', () => ({ default: { get: vi.fn(async () => undefined), s
 const order = { _id: 'k1', dailyToken: 'A-3', branchId: 'b1', type: 'takeaway', items: [{ itemId: 'm1', name: 'Karahi', qty: 1, price: 1400 }] } as unknown as Order;
 describe('native printing', () => {
   const fetchMock = vi.fn();
-  beforeEach(() => { localStorage.clear(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); vi.mocked(invoke).mockReset(); vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 32 : { printed: true }); vi.mocked(loadPrinterAssignments).mockResolvedValue([]); vi.mocked(prepareReceiptDocument).mockReset(); vi.mocked(prepareReceiptDocument).mockResolvedValue({ html: '<html>Receipt</html>', heightMm: 120 }); vi.mocked(prepareKitchenDocument).mockReset(); vi.mocked(prepareKitchenDocument).mockResolvedValue({ html: '<html>Kitchen</html>', heightMm: 120 }); useAuthStore.getState().setMe(sampleMe()); });
+  beforeEach(() => { localStorage.clear(); vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); vi.mocked(invoke).mockReset(); vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_geometry' ? { paperWidthMm: 58, printableWidthMm: 48, leftMm: 5 } : { printed: true }); vi.mocked(loadPrinterAssignments).mockResolvedValue([]); vi.mocked(prepareReceiptDocument).mockReset(); vi.mocked(prepareReceiptDocument).mockResolvedValue({ html: '<html>Receipt</html>', heightMm: 120 }); vi.mocked(prepareKitchenDocument).mockReset(); vi.mocked(prepareKitchenDocument).mockResolvedValue({ html: '<html>Kitchen</html>', heightMm: 120 }); useAuthStore.getState().setMe(sampleMe()); });
   afterEach(() => { vi.unstubAllGlobals(); delete (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__; });
   it('browser never contacts an old agent', async () => { expect(await printOnThisPc(order, 'kitchen', 'k1')).toBe(false); expect(fetchMock).not.toHaveBeenCalled(); expect(invoke).not.toHaveBeenCalled(); });
   it('uses assigned Windows printer and driver-reported width without manual paper settings', async () => {
@@ -29,7 +29,7 @@ describe('native printing', () => {
   });
   it('uses the preview layout and paper width for a desktop sample receipt', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
-    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 48 : { printed: true });
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_geometry' ? { paperWidthMm: 80, printableWidthMm: 72, leftMm: 4 } : { printed: true });
     const header = { restaurant: 'Unsaved name', layout: 'professional' as const, showVerificationQr: true };
     expect(await printOnThisPc(order, 'receipt', undefined, undefined, { width: 48, header })).toBe(true);
     expect(prepareReceiptDocument).toHaveBeenCalledWith(order, 48, expect.objectContaining({
@@ -56,10 +56,30 @@ describe('native printing', () => {
     expect(report).toHaveBeenCalledWith('Rendering failed');
     expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'native_print')).toBe(false);
   });
+  it('stops before submission when the driver cannot report its paper', async () => {
+    Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
+    vi.mocked(invoke).mockImplementation(async () => null);
+    const report = vi.fn();
+    expect(await printOnThisPc(order, 'receipt', 'missing-caps', report)).toBe(false);
+    expect(report).toHaveBeenCalledWith(expect.stringContaining('Windows paper settings'));
+    expect(prepareReceiptDocument).not.toHaveBeenCalled();
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'native_print')).toBe(false);
+  });
+  it('routes a short kitchen ticket to the measured GDI path without a second HTML job', async () => {
+    Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_geometry' ? { paperWidthMm: 80, printableWidthMm: 71, leftMm: 4 } : { printed: true });
+    const artwork = { printableMm: 71, heightMm: 35, png: [137, 80, 78, 71] };
+    vi.mocked(prepareKitchenDocument).mockResolvedValueOnce(artwork);
+    expect(await printOnThisPc(order, 'kitchen', 'short')).toBe(true);
+    expect(prepareKitchenDocument).toHaveBeenCalledWith(expect.anything(), 48, 'standard', expect.objectContaining({ printableMm: 71 }));
+    const jobs = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'native_print');
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.[1]).toMatchObject({ request: { receiptDocument: artwork } });
+  });
   it('reports the actual Windows submission error without retrying the print', async () => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', {value: true, configurable: true});
     vi.mocked(invoke).mockImplementation(async command => {
-      if (command === 'native_printer_width') return 48;
+      if (command === 'native_printer_geometry') return { paperWidthMm: 80, printableWidthMm: 72, leftMm: 4 };
       throw new Error('Windows printer rejected the page');
     });
     const report = vi.fn();
@@ -83,7 +103,7 @@ describe('native kitchen layout', () => {
   beforeEach(() => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 32 : { printed: true });
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_geometry' ? { paperWidthMm: 58, printableWidthMm: 48, leftMm: 5 } : { printed: true });
     vi.mocked(loadPrinterAssignments).mockResolvedValue([]);
     vi.mocked(prepareKitchenDocument).mockReset();
     vi.mocked(prepareKitchenDocument).mockResolvedValue({ html: '<html>Kitchen</html>', heightMm: 120 });
@@ -104,7 +124,7 @@ describe('unchanged kitchen context', () => {
   beforeEach(() => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 32 : { printed: true });
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_geometry' ? { paperWidthMm: 58, printableWidthMm: 48, leftMm: 5 } : { printed: true });
     vi.mocked(loadPrinterAssignments).mockResolvedValue([]);
     vi.mocked(prepareKitchenDocument).mockReset();
     vi.mocked(prepareKitchenDocument).mockResolvedValue({ html: '<html>Kitchen</html>', heightMm: 120 });
@@ -142,7 +162,7 @@ describe('kitchen preview print', () => {
   beforeEach(() => {
     Object.defineProperty(window, '__RESTORA_DESKTOP__', { value: true, configurable: true });
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_width' ? 32 : { printed: true });
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printer_geometry' ? { paperWidthMm: 58, printableWidthMm: 48, leftMm: 5 } : { printed: true });
     vi.mocked(loadPrinterAssignments).mockResolvedValue([{
       systemName: 'Custom virtual printer',
       label: 'Kitchen',

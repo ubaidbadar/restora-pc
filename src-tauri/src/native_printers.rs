@@ -14,7 +14,10 @@ use tauri::{State, WebviewWindow};
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ReceiptDocument {
+    #[serde(default)]
     html: String,
+    png: Option<Vec<u8>>,
+    printable_mm: Option<f64>,
     height_mm: f64,
 }
 
@@ -121,15 +124,22 @@ impl PrintState {
             && (mode != "driver"
                 || request.receipt_png.is_some()
                 || !doc.height_mm.is_finite()
-                || !(3.0..=2700.0).contains(&doc.height_mm)
-                || doc.html.len() > 1_800_000
-                || !doc.html.starts_with("<!doctype html><html><head>"))
+                || doc.height_mm <= 0.0 || doc.height_mm > 2700.0
+                || match (&doc.png, doc.printable_mm) {
+                    (Some(_), Some(mm)) => !doc.html.is_empty()
+                        || !(30.0..=if width == 32 { 58.0 } else { 80.0 }).contains(&mm),
+                    (None, None) => doc.html.len() > 1_800_000
+                        || !doc.html.starts_with("<!doctype html><html><head>"),
+                    _ => true,
+                })
         {
             return Err("Invalid embedded print document or printer mode".into());
         }
         if request.kind == "receipt" && mode == "driver" && document.is_none() && window.is_some() {
             return Err("Customer receipts require the embedded HTML document".into());
         }
+        let artwork = document.and_then(|doc| doc.png.as_deref())
+            .map(crate::driver_print::decode_receipt).transpose()?;
         let mut header = request.header;
         header.logo_file = request
             .logo_data
@@ -179,7 +189,11 @@ impl PrintState {
             }
             check_printer_status(&printer)?;
             if let Some(doc) = document {
-                print_html(window.ok_or("Missing native print window")?, &printer, width, doc)?;
+                if let (Some(image), Some(mm)) = (&artwork, doc.printable_mm) {
+                    crate::driver_print::submit_thermal(&printer, image, mm, doc.height_mm)?;
+                } else {
+                    print_html(window.ok_or("Missing native print window")?, &printer, width, doc)?;
+                }
             } else if mode == "raw" {
                 submit_raw(&printer, &bytes)?;
             } else if let Some(image) = &receipt {
@@ -261,24 +275,16 @@ pub async fn native_receipt_logo(webview: WebviewWindow, url: String) -> Result<
 }
 
 #[tauri::command]
-pub async fn native_printer_width(webview: WebviewWindow, printer: String) -> Result<usize, String> {
+pub async fn native_printer_geometry(webview: WebviewWindow, printer: String, height_mm: Option<f64>) -> Result<Option<crate::driver_print::PrinterGeometry>, String> {
     trusted_caller(&webview)?;
     tauri::async_runtime::spawn_blocking(move || {
         if !enumerate_printers()?.iter().any(|name| name == &printer) {
             return Err("Printer is no longer installed".into());
         }
-        crate::driver_print::configured_columns(&printer)
-    }).await.map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-pub async fn native_printer_geometry(webview: WebviewWindow, printer: String) -> Result<Option<crate::driver_print::PrinterGeometry>, String> {
-    trusted_caller(&webview)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        if !enumerate_printers()?.iter().any(|name| name == &printer) {
-            return Err("Printer is no longer installed".into());
+        match height_mm {
+            Some(height) => crate::driver_print::job_geometry(&printer, height),
+            None => Ok(crate::driver_print::printer_geometry(&printer)),
         }
-        Ok(crate::driver_print::printer_geometry(&printer))
     }).await.map_err(|e| e.to_string())?
 }
 

@@ -8,7 +8,7 @@ const { chromium } = require('../.github/order-page-e2e/node_modules/playwright'
 const out = process.env.RESTORA_RECEIPT_QA_DIR;
 if (!out) throw new Error('RESTORA_RECEIPT_QA_DIR is required');
 await mkdir(out, { recursive: true });
-const server = await createServer({ configFile: false, server: { host: '127.0.0.1', port: 0, strictPort: true }, optimizeDeps: { entries: ['src/utils/print_order.ts', 'src/utils/receipt_document.ts'], include: ['react', 'qrcode'] } });
+const server = await createServer({ configFile: false, resolve: { alias: { '@shared': join(process.cwd(), 'shared') } }, server: { host: '127.0.0.1', port: 0, strictPort: true }, optimizeDeps: { entries: ['src/utils/print_order.ts', 'src/utils/receipt_document.ts'], include: ['react', 'qrcode'] } });
 await server.listen();
 let browser;
 try {
@@ -104,20 +104,98 @@ try {
           frame.remove();
         }
       }
-      // Verify calibrated margins in the real layout engine, before the page
-      // height is calculated. Both templates must retain the nominal roll
-      // width and include the user's extra vertical space in the page length.
-      const margins = { top: 2, right: 3, bottom: 4, left: 1, darkerText: true };
+      const automatic = { darkerText: true };
+      // The photographed order lost the last digit of every amount.
+      const example = {
+        ...order, dailyToken: 2, subtotal: 3510, total: 3510, tax: 0, taxRate: 0,
+        paymentStatus: 'unpaid', paymentMethod: undefined,
+        items: [
+          ['Beef Makhni', 1, 2400], ['Roti Per Head', 3, 80], ['Raita', 3, 50],
+          ['Water Bottle', 1, 120], ['Salad', 2, 80], ['Teon Pack', 1, 140], ['Tea', 3, 100],
+        ].map(([name, qty, price], index) => ({ name, qty, price, itemId: String(index) })),
+      };
+      const { calibratedReceiptHtml } = await import('/src/utils/receipt_calibration.ts');
+      const paper = width === 32 ? '58' : '80';
+      const heads = width === 32
+        ? [32, 44, 47.3, 48, 52.5, ...[378, 384, 420].map(dots => dots * 25.4 / 203)]
+        : [60, 64, 68.3, 71, 72, 576 * 25.4 / 203, 79.45];
+      for (const layout of ['light', 'professional']) {
+        const sampleHeader = { restaurant: 'QA restaurant', layout };
+        const source = buildPrintHtml(example, 'receipt', width, sampleHeader);
+        for (const printableMm of heads) {
+          const profile = { ...automatic, printableMm };
+          const { frame, ready } = mountPrintFrame(calibratedReceiptHtml(source, profile), paper);
+          try {
+            const { doc } = await ready;
+            const body = doc.body.getBoundingClientRect();
+            const amounts = Array.from(doc.querySelectorAll('.item-amount'), cell => cell.textContent);
+            if (amounts.join('|') !== '2,400|240|150|120|160|140|300' ||
+                !doc.querySelector('.total-value').textContent.includes('3,510')) throw Error('Incorrect order amounts');
+            for (const cell of doc.querySelectorAll('.item-amount,.item-rate,.total-value,th')) {
+              const range = doc.createRange();
+              range.selectNodeContents(cell);
+              const bounds = range.getBoundingClientRect();
+              if (bounds.right > body.right + 0.35 ||
+                  bounds.left < body.left - 0.35 ||
+                  range.getClientRects().length > 1) throw Error('Clipped or split column: ' + cell.textContent + ' at ' + printableMm);
+            }
+          } finally { frame.remove(); }
+        }
+      }
+      const ticket = { ...example, dailyToken: '2 REPRINT', items: example.items.slice(0, 1) };
+      const single = await prepareKitchenDocument(ticket, width, 'lite', { ...automatic, printableMm: heads.at(-1) });
+      const image = await createImageBitmap(new Blob([Uint8Array.from(single.png)]));
+      if (image.width > 1200 || image.height >= image.width || single.heightMm >= Number(paper)) throw Error('Invalid short ticket dimensions');
+      image.close();
+      // Simulate a driver whose validated custom form differs from its default.
+      // The second measurement must use the new width and never submit a job.
+      const { printTarget } = await import('/src/utils/printer_calibration.ts');
+      const calls = [];
+      const margins = { top: 2.5, bottom: 4, left: 1, right: 3 };
+      const custom = { ...automatic, margins };
+      const defaultMm = width === 32 ? 52.5 : 72;
+      const actualMm = width === 32 ? 47.3 : 68.3;
+      window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+        if (command !== 'native_printer_geometry') throw Error('Unexpected job during measurement');
+        calls.push(args.heightMm);
+        return { paperWidthMm: Number(paper), printableWidthMm: args.heightMm ? actualMm : defaultMm, leftMm: 2 };
+      } };
+      try {
+        const target = await printTarget('qa', 'test queue', width === 32 ? 48 : 32);
+        const revised = await prepareKitchenDocument(ticket, target.width, 'lite', { ...target.calibration, margins });
+        const reference = await prepareKitchenDocument(ticket, width, 'lite', { ...custom, printableMm: actualMm });
+        if (revised.heightMm !== reference.heightMm || revised.png.length !== reference.png.length ||
+            revised.png.some((byte, index) => reference.png[index] !== byte)) throw Error('Reflow changed manual margins');
+        if (target.width !== width || revised.printableMm !== actualMm || calls.length !== 3 ||
+            calls[2] !== revised.heightMm) throw Error('Custom form was not remeasured');
+      } finally { delete window.__TAURI_INTERNALS__; }
       const calibrated = [];
       for (const layout of ['light', 'professional', 'standard', 'lite']) {
         const receipt = layout === 'light' || layout === 'professional';
         const prepare = calibration => receipt
           ? prepareReceiptDocument(order, width, { ...header, layout }, undefined, calibration)
           : prepareKitchenDocument(shortOrder, width, layout, calibration);
-        const base = await prepare({ ...margins, top: 0, bottom: 0 });
-        const padded = await prepare(margins);
-        if (Math.abs(padded.heightMm - base.heightMm - 6) > 0.2) throw Error('Measured padding was not included in receipt length: ' + layout);
-        const { frame, ready } = mountPrintFrame(padded.html, width === 32 ? '58' : '80');
+        const printableMm = width === 32 ? 48 : 72;
+        const padded = await prepare(custom);
+        const sidesOnly = await prepare({ ...automatic, margins: { ...margins, top: 0, bottom: 0 } });
+        const nativePadded = await prepare({ ...custom, printableMm });
+        if (Math.abs(padded.heightMm - sidesOnly.heightMm - 6.5) > 0.11 ||
+            Math.abs(padded.heightMm - nativePadded.heightMm) > 0.2) throw Error('Extra spacing changed measured length: ' + layout);
+        const adjusted = mountPrintFrame(padded.html, paper);
+        try {
+          const { doc } = await adjusted.ready;
+          const body = doc.body.getBoundingClientRect();
+          const rect = doc.querySelector(receipt ? '.receipt' : '.kot').getBoundingClientRect();
+          const spaces = [rect.top - body.top, body.right - rect.right, body.bottom - rect.bottom, rect.left - body.left];
+          if (spaces.some((px, i) => Math.abs(px * 25.4 / 96 - [2.5, 3, 4, 1][i]) > 0.05)) throw Error('Incorrect manual margins');
+        } finally { adjusted.frame.remove(); }
+        const raster = await prepare({ ...automatic, printableMm });
+        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(raster.png)]));
+        if (Math.abs(bitmap.height / bitmap.width * printableMm - raster.heightMm) > 0.25) throw Error('Distorted thermal artwork');
+        bitmap.close();
+        const browserDocument = await prepare(automatic);
+        if (Math.abs(raster.heightMm - browserDocument.heightMm) > 0.2) throw Error('Thermal and browser layout differ: ' + layout);
+        const { frame, ready } = mountPrintFrame(browserDocument.html, width === 32 ? '58' : '80');
         try {
           const { doc } = await ready;
           const article = doc.querySelector(receipt ? '.receipt' : '.kot');
@@ -125,15 +203,21 @@ try {
           const body = doc.body.getBoundingClientRect();
           const near = (a, b) => Math.abs(a - b) < 0.3;
           if (!near(body.width, (width === 32 ? 58 : 80) * 96 / 25.4)
-              || !near(rect.left - body.left, 96 / 25.4)
-              || !near(body.right - rect.right, 3 * 96 / 25.4)) throw Error('Calibrated receipt exceeds roll: ' + layout);
+              || !near(rect.left, body.left)
+              || !near(body.right, rect.right)) throw Error('Calibrated receipt exceeds roll: ' + layout);
           if (doc.defaultView.getComputedStyle(doc.querySelector('.items-table th')).color !== 'rgb(0, 0, 0)') throw Error('Thermal text is not black');
-          calibrated.push({ layout, heightMm: padded.heightMm, widthMm: width === 32 ? 58 : 80, margins });
+          calibrated.push({ png: raster.png, customPng: nativePadded.png, customHeightMm: nativePadded.heightMm, margins, layout, heightMm: browserDocument.heightMm, widthMm: width === 32 ? 58 : 80, printableMm });
         } finally { frame.remove(); }
       }
       return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents, calibrated };
     }, { order, width });
 
+    for (const sample of result.calibrated) {
+      await writeFile(join(out, 'thermal-' + width + '-' + sample.layout + '.png'), Buffer.from(sample.png));
+      await writeFile(join(out, 'custom-' + width + '-' + sample.layout + '.png'), Buffer.from(sample.customPng));
+      delete sample.customPng;
+      delete sample.png;
+    }
     await writeFile(join(out, 'calibrated-' + width + '.json'), JSON.stringify(result.calibrated, null, 2));
     // Keep 80 mm snapshots below the Windows artwork decoder’s 1200 px limit.
     const sheet = await browser.newPage({ viewport: { width: 400, height: 1200 }, deviceScaleFactor: 3.75 });

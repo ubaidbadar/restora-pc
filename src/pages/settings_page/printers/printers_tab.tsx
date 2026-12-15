@@ -79,7 +79,7 @@ function NativePrinters({ scope }: { scope: string }) {
           const saved = assignments.find(p => p.systemName === printer.name);
           const names = categories.filter(c => saved?.categoryIds.includes(c._id)).map(c => c.name);
           const summary = [
-            saved && (saved.width === 32 ? '58 mm' : '80 mm'),
+            saved && 'Automatic roll sizing',
             saved && saved.label !== printer.name && printer.name,
             saved?.prints.includes('receipt') && 'Customer receipts',
             saved?.prints.includes('kitchen') && (saved.categoryIds.length ? names.join(', ') || 'Selected kitchen categories' : 'All kitchen categories'),
@@ -96,16 +96,16 @@ function NativePrinters({ scope }: { scope: string }) {
                 <p className="text-sm text-muted">{summary || 'Prints nothing'}</p>
               </div>
               {mayConfigure && <FormDrawer title={printer.name} schema={nativePrinterSchema}
-                defaultValues={{ calibration: loadPrinterCalibration(scope, printer.name), label: saved?.label ?? printer.name.slice(0, 30), width: saved?.width ?? 48, prints: saved?.prints ?? [], categoryIds: saved?.categoryIds ?? [] }}
+                defaultValues={{ calibration: saved?.calibration ?? loadPrinterCalibration(scope, printer.name), label: saved?.label ?? printer.name.slice(0, 30), width: saved?.width ?? 48, prints: saved?.prints ?? [], categoryIds: saved?.categoryIds ?? [] }}
                 onSave={async values => {
                   const { calibration, ...assignment } = nativePrinterSchema.parse(values);
-                  await savePrinterAssignment(scope, printer.name, assignment);
+                  await savePrinterAssignment(scope, printer.name, { ...assignment, calibration });
                   if (desktopPrintScope() !== scope) return;
                   savePrinterCalibration(scope, printer.name, calibration);
                   if (desktopPrintScope() === scope) setAssignments(await loadPrinterAssignments(scope));
                   toast.success('Printing preferences saved');
                 }}
-                fields={props => <PrinterFields categories={categories} nativeCalibration {...props} />}
+                fields={props => <PrinterFields categories={categories} destination={{ printer: printer.name, scope }} {...props} />}
                 component={({ open }) => <IconButton icon={Pencil} aria-label={`Edit ${printer.name}`} onClick={open} />} />}
             </li>
           );

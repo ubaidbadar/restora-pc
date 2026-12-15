@@ -1,20 +1,21 @@
 import { useEffect, useRef } from 'react';
 import type { BrowserPaperWidth } from '../../utils/browser_paper_width';
 import { fitReceiptLogo, receiptReady, rollHeightMm } from '../../utils/print_order';
-import { calibratedReceiptHtml, loadBrowserCalibration } from '../../utils/receipt_calibration';
+import usePreviewCalibration from '../../hooks/usePreviewCalibration';
+import { calibratedReceiptHtml } from '../../utils/receipt_calibration';
 
 interface PrintPreviewFrameProps {
   html: string;
   paper: BrowserPaperWidth;
   title: string;
+  kind: 'receipt' | 'kitchen';
 }
 
 /** One isolated, physically sized preview frame for invoices and kitchen tickets. */
-export default function PrintPreviewFrame({ html, paper, title }: PrintPreviewFrameProps) {
+export default function PrintPreviewFrame({ html, paper, title, kind }: PrintPreviewFrameProps) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  // Native destinations each have separate calibration; browser printing uses the selected roll's local profile.
-  const desktop = (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true;
-  const previewHtml = desktop ? html : calibratedReceiptHtml(html, loadBrowserCalibration(paper));
+  const calibration = usePreviewCalibration({ paper, kind });
+  const previewHtml = calibratedReceiptHtml(html, calibration, true);
 
   useEffect(() => {
     const frame = frameRef.current!;

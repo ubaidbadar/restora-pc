@@ -1,5 +1,4 @@
-import printerWidth from './printer_width';
-import { printCalibration } from './printer_calibration';
+import { printTarget } from './printer_calibration';
 import axios from 'axios';
 import { invoke } from '@tauri-apps/api/core';
 import api from '../config/api';
@@ -69,14 +68,14 @@ export async function loadPrinterAssignments(scope: string): Promise<Printer[]> 
   const [connection, edits] = await Promise.all([loadDesktopConnection(scope), pendingAssignments(scope)]);
   return [...(connection?.printers ?? []).filter(p => !edits.some(e => e.systemName === p.systemName)), ...edits];
 }
-export async function savePrinterAssignment(scope: string, name: string, values: Pick<Printer, 'prints' | 'categoryIds'> & Partial<Pick<Printer, 'label' | 'width'>>) {
+export async function savePrinterAssignment(scope: string, name: string, values: Pick<Printer, 'prints' | 'categoryIds'> & Partial<Pick<Printer, 'label' | 'width' | 'calibration'>>) {
   if (!scope || desktopPrintScope() !== scope || !can(useAuthStore.getState().me?.workplace, 'devices:manage')) throw Error('Printing permission required');
   // Taking every job away stays possible for a printer that is gone.
   if (values.prints.length && !(await listWindowsPrinters()).some(p => p.name === name)) throw Error('Printer is no longer installed');
   const saved = await loadPrinterAssignments(scope);
   if (desktopPrintScope() !== scope) throw Error('Restaurant changed');
   const old = saved.find(p => p.systemName === name);
-  const edit: Printer = { systemName: name, label: values.label ?? old?.label ?? name.slice(0, 30), present: true, width: values.width ?? old?.width ?? 48, copies: old?.copies ?? 1, prints: values.prints, categoryIds: values.prints.includes('kitchen') ? values.categoryIds : [] };
+  const edit: Printer = { systemName: name, calibration: values.calibration ?? old?.calibration, label: values.label ?? old?.label ?? name.slice(0, 30), present: true, width: values.width ?? old?.width ?? 48, copies: old?.copies ?? 1, prints: values.prints, categoryIds: values.prints.includes('kitchen') ? values.categoryIds : [] };
   const edits = [...(await pendingAssignments(scope)).filter(p => p.systemName !== name), edit];
   if (desktopPrintScope() !== scope) throw Error('Restaurant changed');
   if (await offlineDb.set(pendingKey(scope), edits) === undefined) throw Error('Could not save printing preferences on this PC');
@@ -130,7 +129,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
       for (const edit of edits) {
         if (!current() || !printers.includes(edit.systemName)) continue;
         const { data: updated } = await api.patch<PrintAgent>(`/print-agents/${linked.agentId}/printers/${encodeURIComponent(edit.systemName)}`, {
-          label: edit.label, prints: edit.prints, categoryIds: edit.categoryIds, width: edit.width, copies: edit.copies,
+          label: edit.label, prints: edit.prints, categoryIds: edit.categoryIds, width: edit.width, copies: edit.copies, calibration: edit.calibration,
         });
         if (!current()) return;
         configured = updated.printers;
@@ -164,8 +163,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
           showVerificationQr: job.header.showVerificationQr === true,
         };
         const logoData = job.kind === 'receipt' ? await receiptLogo(header.logo, restaurant?._id ?? '') : undefined;
-        const width = await printerWidth(job.printer, job.width);
-        const calibration = await printCalibration(scope, job.printer, width);
+        const { width, calibration } = await printTarget(scope, job.printer, job.width, configured.find(p => p.systemName === job.printer)?.calibration);
         const kitchenLayout = job.header.kitchenLayout === 'lite' || job.header.kitchenLayout === 'standard'
           ? job.header.kitchenLayout
           : workplace?.settings.kitchen?.layout ?? 'standard';

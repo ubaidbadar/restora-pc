@@ -34,7 +34,7 @@ async function connect() {
   vi.mocked(api.post).mockResolvedValue({ data: { _id: 'pc1', branchId: 'b1', client: 'desktop', pairing: { code: '123456' } } });
   client.post.mockResolvedValueOnce({ data: { token: 'desktop-token', agent: { _id: 'pc1', branchId: 'b1' }, printers: [printer] } });
   await connectDesktopPrinting('Restora PC');
-  vi.mocked(invoke).mockImplementation(async command => command === 'native_printers' ? [{ name: 'Kitchen', isDefault: true }] : command === 'native_printer_width' ? 32 : { printed: true });
+  vi.mocked(invoke).mockImplementation(async command => command === 'native_printers' ? [{ name: 'Kitchen', isDefault: true }] : command === 'native_printer_geometry' ? { paperWidthMm: 210, printableWidthMm: 200, leftMm: 5 } : { printed: true });
   client.put.mockResolvedValue({ data: { printers: [printer] } });
   client.get.mockResolvedValue({ data: [job] });
   client.post.mockClear();
@@ -56,12 +56,12 @@ describe('cloud print queue', () => {
     const scope = await connect();
     vi.mocked(invoke).mockImplementation(async command => {
       if (command === 'native_printers') return [{ name: 'Kitchen', isDefault: true }];
-      if (command === 'native_printer_width') return 32;
+      if (command === 'native_printer_geometry') return { paperWidthMm: 210, printableWidthMm: 200, leftMm: 5 };
       throw new Error('Printer unplugged');
     });
     await pollDesktopPrinting(scope, () => true);
     expect(client.post).not.toHaveBeenCalled();
-    vi.mocked(invoke).mockImplementation(async command => command === 'native_printers' ? [{ name: 'Kitchen', isDefault: true }] : command === 'native_printer_width' ? 32 : { printed: true });
+    vi.mocked(invoke).mockImplementation(async command => command === 'native_printers' ? [{ name: 'Kitchen', isDefault: true }] : command === 'native_printer_geometry' ? { paperWidthMm: 210, printableWidthMm: 200, leftMm: 5 } : { printed: true });
     await pollDesktopPrinting(scope, () => true);
     expect(client.post).toHaveBeenCalledTimes(1);
     const submissions = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'native_print');

@@ -37,6 +37,7 @@ switch (process.argv[2]) {
       run('cargo test --manifest-path src-tauri/Cargo.toml --locked'),
       run('node scripts/receipt-artwork-qa.mjs'),
     ]);
+    await run('cargo test --manifest-path src-tauri/Cargo.toml --locked thermal_dot_grid -- --ignored');
     break;
   default:
     throw new Error('Expected release or checks');

@@ -9,6 +9,7 @@ export default interface Printer {
   categoryIds: string[];
   /** Characters per line: 48 on an 80 mm roll, 32 on 58 mm. */
   width: 48 | 32;
+  calibration?: import('../utils/receipt_calibration').PrinterCalibration;
   copies: number;
   /** False when Windows no longer lists it (unplugged, removed). */
   present: boolean;

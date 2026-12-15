@@ -1,10 +1,28 @@
 import { z } from 'zod';
 
+export const marginLimits = { top: 10, bottom: 10, left: 8, right: 8 } as const;
+const distance = (max: number) => z.number({ error: 'Enter a distance' })
+  .min(0, 'Use 0 or more').max(max, 'Maximum ' + max + ' mm').multipleOf(0.1, 'Use one decimal place');
+export const marginSchema = z.object({
+  top: distance(marginLimits.top), bottom: distance(marginLimits.bottom),
+  left: distance(marginLimits.left), right: distance(marginLimits.right),
+});
+export type Margins = z.infer<typeof marginSchema>;
+export const zeroMargins: Margins = { top: 0, bottom: 0, left: 0, right: 0 };
+
+// A narrower job form may replace the original roll. Keep the tested
+// 32 mm text area, reducing only the extra horizontal space if necessary.
+export function fitMargins(margins: Margins, width: number) {
+  const available = Math.max(0, width - 32);
+  const sides = margins.left + margins.right;
+  if (sides <= available) return margins;
+  const left = available * margins.left / sides;
+  return { ...margins, left, right: available - left };
+}
+
 export const printerCalibrationSchema = z.object({
-  top: z.number().min(0).max(10).default(0),
-  right: z.number().min(0).max(8).default(0),
-  bottom: z.number().min(0).max(10).default(0),
-  left: z.number().min(0).max(8).default(0),
+  // Only explicitly saved, nested margins opt in. Ignore obsolete flat offsets.
+  margins: marginSchema.optional(),
   darkerText: z.boolean().default(true),
 });
 
@@ -29,13 +47,32 @@ export function savePrinterCalibration(scope: string, printer: string, values: P
 export const loadBrowserCalibration = (paper: '58' | '80') => loadPrinterCalibration('browser', paper);
 export const saveBrowserCalibration = (paper: '58' | '80', values: PrinterCalibration) => savePrinterCalibration('browser', paper, values);
 
-export function calibratedReceiptHtml(html: string, calibration?: PrinterCalibration) {
+// Browser dialogs expose no printer caps. Centre the common 48/72 mm
+// print area on the roll. GDI already starts at the printable origin.
+export const defaultPrintWidth = (paper: 58 | 80) => paper === 58 ? 48 : 72;
+
+export function calibratedReceiptHtml(html: string, calibration?: PrinterCalibration & { printableMm?: number; printableLeftMm?: number }, preview = false) {
   if (!calibration || html.includes('<style id="restora-printer-calibration">')) return html;
-  const { top, right, bottom, left, darkerText } = calibration;
-  const values = [top, right, bottom, left];
-  if (!values.every(value => Number.isFinite(value) && value >= 0 && value <= 50)) throw Error('Invalid receipt calibration');
-  // This is part of the measured document, not a driver margin applied
-  // after measurement. The shared HTML templates remain unchanged.
+  const { darkerText, printableMm: width, printableLeftMm } = calibration;
+  if (width !== undefined && (!Number.isFinite(width) || width < 30 || width > 80)) throw Error('Invalid printable width');
+  const margins = fitMargins(marginSchema.parse(calibration.margins ?? zeroMargins), width ?? 48);
+  const padding = [margins.top, margins.right, margins.bottom, margins.left].map(mm => mm + 'mm').join(' ');
+  // Padding is part of the measured body. The article carries only the
+  // device insets in preview, since GDI starts at the printable origin.
+  const extra = 'body { box-sizing:border-box; padding:' + padding + ' !important }';
+  const insets = (paper: 58 | 80) => {
+    const gap = Math.max(0, paper - (width ?? defaultPrintWidth(paper)));
+    const left = printableLeftMm !== undefined && Number.isFinite(printableLeftMm)
+      ? Math.min(gap, Math.max(0, printableLeftMm)) : gap / 2;
+    return left + 'mm ' + (gap - left) + 'mm';
+  };
+  const media = width === undefined || preview ? `
+    body .receipt,body .kot { padding-inline:${insets(80)} !important }
+    body.narrow .receipt,body.paper-58 .kot { padding-inline:${insets(58)} !important }
+  ` : `
+    html,body { width:${width}mm !important; margin:0 !important }
+    body .receipt,body .kot { padding-inline:0 !important }
+  `;
   const contrast = darkerText ? `
     .brand-name,.brand-address,.brand-tax-ids,.meta-label,.meta-primary,.meta-secondary,
     .meta-value,.header-datetime,.items-table th,.items-table td,.item-name,
@@ -51,6 +88,5 @@ export function calibratedReceiptHtml(html: string, calibration?: PrinterCalibra
     }
     .status-pill--updated,.diff-tag--add,.cancel-banner { color:#fff !important; }
   ` : '';
-  return html.replace('</head>', '<style id="restora-printer-calibration">body{box-sizing:border-box;padding:' +
-    values.map(value => value + 'mm').join(' ') + ' !important}' + contrast + '</style></head>');
+  return html.replace('</head>', '<style id="restora-printer-calibration">' + extra + media + contrast + '</style></head>');
 }
