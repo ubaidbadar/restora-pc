@@ -76,7 +76,7 @@ async function thermalArtwork(doc: Document) {
 async function preparePrintDocument(html: string, width: 32 | 48, calibration?: PrintProfile, reflowed = false): Promise<PrintDocument> {
   const { frame, ready } = mountPrintFrame(calibratedReceiptHtml(html, calibration), width === 32 ? '58' : '80');
   try {
-    const { doc, heightMm } = await ready;
+    const { doc, heightMm, pageHeightMm } = await ready;
     if (calibration?.printableMm !== undefined) {
       // Validate the actual custom form before rasterisation. Reflow the
       // source once if its imageable width differs from the queue default.
@@ -90,7 +90,7 @@ async function preparePrintDocument(html: string, width: 32 | 48, calibration?: 
     const policy = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; font-src data:; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">';
     const embedded = '<!doctype html>' + doc.documentElement.outerHTML.replace('<head>', '<head>' + policy);
     if (new TextEncoder().encode(embedded).length > 1_800_000) throw new Error('Embedded print document is too large');
-    return { html: embedded, heightMm };
+    return { html: embedded, heightMm: pageHeightMm };
   } finally {
     frame.remove();
   }
