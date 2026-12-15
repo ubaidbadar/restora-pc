@@ -14,7 +14,7 @@ export default function PrinterCategories({ register, control, categories }: Pri
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="mb-1 text-sm font-medium text-ink">Only these categories</legend>
-      <p className="text-sm text-muted">Leave all empty to print every dish. Tick Drinks on the bar printer, for example.</p>
+      <p className="text-sm text-muted">Applies to kitchen slips only. Select categories to limit what prints; leave all unchecked to print every dish.</p>
       <div className="grid grid-cols-2 gap-x-4 gap-y-2">
         {categories.map((category) => (
           <Checkbox key={category._id} label={category.name} value={category._id} {...register('categoryIds')} />
