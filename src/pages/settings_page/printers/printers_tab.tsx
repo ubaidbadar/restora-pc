@@ -79,10 +79,9 @@ function NativePrinters({ scope }: { scope: string }) {
           const saved = assignments.find(p => p.systemName === printer.name);
           const names = categories.filter(c => saved?.categoryIds.includes(c._id)).map(c => c.name);
           const summary = [
-            saved && 'Automatic roll sizing',
             saved && saved.label !== printer.name && printer.name,
             saved?.prints.includes('receipt') && 'Customer receipts',
-            saved?.prints.includes('kitchen') && (saved.categoryIds.length ? names.join(', ') || 'Selected kitchen categories' : 'All kitchen categories'),
+            saved?.prints.includes('kitchen') && `Kitchen slips (${saved.categoryIds.length ? names.join(', ') || 'selected categories' : 'all categories'})`,
             printer.isDefault && unassigned('receipt') && 'Customer receipts (as default)',
             printer.isDefault && unassigned('kitchen') && 'Kitchen slips (as default)',
           ].filter(Boolean).join(' · ');
