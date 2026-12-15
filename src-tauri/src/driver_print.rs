@@ -143,6 +143,52 @@ fn read_geometry(dc: windows::Win32::Graphics::Gdi::HDC) -> Option<PrinterGeomet
 #[cfg(not(windows))]
 pub fn printer_geometry(_printer: &str) -> Option<PrinterGeometry> { None }
 
+// Custom media extents are in DEVMODE tenths of a millimetre. Query the
+// actual port, not the printer model. A missing capability is not a size.
+#[cfg(windows)]
+fn custom_length_limits(printer: &windows::core::HSTRING, width: i16) -> Option<(i16, i16)> {
+    use windows::Win32::Graphics::Printing::{ClosePrinter, GetPrinterW, OpenPrinterW, PRINTER_HANDLE, PRINTER_INFO_5W};
+    use windows::Win32::Storage::Xps::{DeviceCapabilitiesW, DC_MINEXTENT, DC_MAXEXTENT};
+    use windows::core::PCWSTR;
+    let mut handle = PRINTER_HANDLE::default();
+    unsafe { OpenPrinterW(printer, &mut handle, None) }.ok()?;
+    let limits = (|| {
+        let mut needed = 0u32;
+        let _ = unsafe { GetPrinterW(handle, 5, None, &mut needed) };
+        if needed < std::mem::size_of::<PRINTER_INFO_5W>() as u32 || needed > 1024 * 1024 { return None; }
+        let mut storage = vec![0u64; (needed as usize).div_ceil(8)];
+        let bytes = unsafe { std::slice::from_raw_parts_mut(storage.as_mut_ptr().cast::<u8>(), storage.len() * 8) };
+        unsafe { GetPrinterW(handle, 5, Some(bytes), &mut needed) }.ok()?;
+        let info = unsafe { &*storage.as_ptr().cast::<PRINTER_INFO_5W>() };
+        if info.pPortName.is_null() { return None; }
+        let port = PCWSTR(info.pPortName.0);
+        let minimum = unsafe { DeviceCapabilitiesW(printer, port, DC_MINEXTENT, None, None) };
+        let maximum = unsafe { DeviceCapabilitiesW(printer, port, DC_MAXEXTENT, None, None) };
+        if minimum == -1 || maximum == -1 { return None; }
+        let extent = |value: i32| ((value as u32 & 0xffff) as i32, (value as u32 >> 16) as i32);
+        let (min_w, min_h) = extent(minimum);
+        let (max_w, max_h) = extent(maximum);
+        if min_w <= 0 || min_h <= 0 || max_h < min_h || !(min_w..=max_w).contains(&i32::from(width)) { return None; }
+        Some((i16::try_from(min_h).ok()?, max_h.min(i32::from(i16::MAX)) as i16))
+    })();
+    let _ = unsafe { ClosePrinter(handle) };
+    limits
+}
+
+#[cfg(any(windows, test))]
+fn required_form_length(length: i16, gap_mm: f64, limits: Option<(i16, i16)>) -> Result<i16, String> {
+    if length <= 0 || !gap_mm.is_finite() || gap_mm < 0.0 {
+        return Err("Invalid thermal receipt geometry".into());
+    }
+    let required = i32::from(length) + (gap_mm * 10.0).ceil() as i32;
+    let (minimum, maximum) = limits.unwrap_or((1, i16::MAX));
+    let requested = required.max(i32::from(minimum));
+    if requested > i32::from(maximum) {
+        return Err("Receipt exceeds the printer's supported paper length".into());
+    }
+    Ok(requested as i16)
+}
+
 // Use the same validated portrait form for layout and final output. This
 // measurement creates a DC only. No spool job exists before StartDocW.
 #[cfg(windows)]
@@ -153,18 +199,42 @@ fn thermal_dc(printer: &str, length: i16) -> Result<windows::Win32::Graphics::Gd
     if !(30.0..=100.0).contains(&geometry.paper_width_mm) {
         return Err("Windows paper settings changed. Check the selected roll".into());
     }
+    let name = HSTRING::from(printer);
     let width = (geometry.paper_width_mm * 10.0).round() as i16;
-    let height = length.checked_add((geometry.vertical_gap_mm * 10.0).ceil() as i16)
-        .ok_or("Thermal form exceeds Windows length limits")?;
-    let dc = receipt_dc(&HSTRING::from(printer), Some((width, height)))
-        .ok_or("Windows rejected the receipt length. Check the roll form")?;
-    let cap = |index| unsafe { GetDeviceCaps(Some(dc), index) };
-    if !matches_form(cap(PHYSICALWIDTH), cap(LOGPIXELSX), width)
-        || !matches_form(cap(PHYSICALHEIGHT), cap(LOGPIXELSY), height) {
+    let limits = custom_length_limits(&name, width);
+    let mut height = required_form_length(length, geometry.vertical_gap_mm, limits)?;
+    // The default form's hardware margins can differ from the job's form.
+    // Revalidate before spooling, including the actual printable height.
+    for _ in 0..3 {
+        let dc = receipt_dc(&name, Some((width, height)))
+            .ok_or("Windows rejected the receipt length. Check the roll form")?;
+        let cap = |index| unsafe { GetDeviceCaps(Some(dc), index) };
+        let dx = cap(LOGPIXELSX);
+        let dy = cap(LOGPIXELSY);
+        let physical_h = cap(PHYSICALHEIGHT);
+        let printable_h = cap(VERTRES);
+        if dx <= 0 || dy <= 0 || printable_h <= 0 || physical_h < printable_h
+            || !matches_form(cap(PHYSICALWIDTH), dx, width)
+            || !matches_form(physical_h, dy, height) {
+            let _ = unsafe { DeleteDC(dc) };
+            return Err("Driver changed the receipt size or orientation. Check portrait roll settings".into());
+        }
+        let gap = f64::from(physical_h - printable_h) * 25.4 / f64::from(dy);
+        let revised = required_form_length(length, gap, limits);
+        let content_dots = (f64::from(length) * f64::from(dy) / 254.0).round() as i32;
+        // One dot of rounding is already allowed by the final GDI draw.
+        if let Ok(target) = revised.as_ref()
+            && printable_h + 1 >= content_dots
+            && height.abs_diff(*target) <= 1 {
+            return Ok(dc);
+        }
         let _ = unsafe { DeleteDC(dc) };
-        return Err("Driver changed the receipt size or orientation. Check portrait roll settings".into());
+        height = revised?;
+        if printable_h + 1 < content_dots && height <= length {
+            return Err("The printer cannot fit the complete receipt".into());
+        }
     }
-    Ok(dc)
+    Err("The printer did not accept a stable receipt length. Check the roll form".into())
 }
 
 #[cfg(windows)]
@@ -773,6 +843,15 @@ fn print_receipt(printer: &str, image: &image::RgbImage, columns: usize, output:
 #[cfg(test)]
 mod receipt_artwork_tests {
     use super::*;
+
+    #[test]
+    fn uses_only_required_length_or_driver_minimum() {
+        assert_eq!(required_form_length(1200, 3.24, None).unwrap(), 1233);
+        assert_eq!(required_form_length(240, 2.0, Some((400, 3000))).unwrap(), 400);
+        assert_eq!(required_form_length(1200, 2.0, Some((400, 3000))).unwrap(), 1220);
+        assert!(required_form_length(2990, 2.0, Some((400, 3000))).is_err());
+        assert!(required_form_length(1200, f64::NAN, None).is_err());
+    }
     #[cfg(windows)]
     #[test]
     #[ignore = "requires the browser artwork and Microsoft Print to PDF"]
