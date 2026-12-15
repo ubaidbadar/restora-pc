@@ -19,10 +19,10 @@ export default function ReceiptMargins({ control, register, setValue, width }: P
     for (const edge of edges) setValue(path + '.' + edge, 0, { shouldDirty: true, shouldValidate: true });
   };
   return (
-    <div className="flex min-w-0 flex-col gap-3">
+    <div className="flex min-w-0 flex-col gap-2">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-semibold text-ink">Print margins</span>
-        <Button type="button" variant="ghost" size="sm" icon={RotateCcw} disabled={!changed} onClick={reset}>Reset margins</Button>
+        <span className="text-heading text-ink">Print margins</span>
+        <Button type="button" variant="ghost" size="sm" icon={RotateCcw} className="pe-0!" disabled={!changed} onClick={reset}>Reset margins</Button>
       </div>
       <div className="grid grid-cols-2 gap-3">
         {edges.map(edge => (

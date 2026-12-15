@@ -16,7 +16,7 @@ export default function ReceiptLayout({ paper, onPaper, detected, ...form }: Pro
     <div className="flex min-w-0 flex-col gap-4">
       {onPaper && (
         <div className="flex min-w-0 items-center justify-between gap-3">
-          <span className="shrink-0 text-sm font-semibold text-ink">Paper width</span>
+          <span className="shrink-0 text-heading text-ink">Paper width</span>
           <Tabs equal name="paper" label="Paper width" value={paper} onChange={onPaper}
             className="shrink-0"
             options={[{ value: '58', label: '58 mm' }, { value: '80', label: '80 mm' }]} />

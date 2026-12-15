@@ -36,10 +36,14 @@ it('keeps margins visible, resets them from the heading, and protects amounts on
   expect(reset).toBeDisabled();
 
   const categories = screen.getByRole('group', { name: 'Only these categories' });
-  expect(categories.querySelector('.grid-cols-2')).toBeTruthy();
+  expect(categories.querySelector('.grid-cols-2.gap-x-3')).toBeTruthy();
+  for (const heading of ['Use this printer for', 'Only these categories', 'Paper width', 'Print margins']) {
+    expect(screen.getAllByText(heading).some(element => element.classList.contains('text-heading'))).toBe(true);
+  }
+  expect(reset.classList.contains('pe-0!')).toBe(true);
   expect(screen.getByRole('checkbox', { name: 'Drinks' })).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'Karahi' })).toBeTruthy();
-  expect(screen.getByText('Applies to kitchen slips only. Select categories to limit what prints; leave all unchecked to print every dish.')).toBeTruthy();
+  expect(screen.getByText('Kitchen slips only. Leave all unchecked to print every dish.')).toBeTruthy();
 
   for (const side of ['Left', 'Right']) {
     fireEvent.change(screen.getByLabelText(side + ' (mm)'), { target: { value: '8' } });
