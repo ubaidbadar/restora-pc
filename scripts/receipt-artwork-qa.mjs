@@ -209,7 +209,23 @@ try {
           calibrated.push({ png: raster.png, customPng: nativePadded.png, customHeightMm: nativePadded.heightMm, margins, layout, heightMm: raster.heightMm, widthMm: width === 32 ? 58 : 80, printableMm });
         } finally { frame.remove(); }
       }
-      return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents, calibrated };
+      const rollDocuments = [];
+      for (const layout of ['light', 'professional', 'standard', 'lite']) {
+        const receipt = layout === 'light' || layout === 'professional';
+        for (const count of [1, 5, 24]) {
+          const items = Array.from({ length: count }, (_, index) => ({
+            ...order.items[index % order.items.length], itemId: String(index),
+            name: 'QA item ' + (index + 1) + ' ' + order.items[index % order.items.length].name,
+          }));
+          const sample = { ...order, items };
+          const profile = { darkerText: true, margins: { top: 1, bottom: 2, left: 0, right: 0 } };
+          const prepared = receipt
+            ? await prepareReceiptDocument(sample, width, { ...header, layout }, undefined, profile)
+            : await prepareKitchenDocument(sample, width, layout, profile);
+          rollDocuments.push({ ...prepared, layout, count });
+        }
+      }
+      return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents, calibrated, rollDocuments };
     }, { order, width });
 
     for (const sample of result.calibrated) {
@@ -267,6 +283,18 @@ try {
       const pdf = await sheet.pdf({ preferCSSPageSize: true, printBackground: true, displayHeaderFooter: false });
       await writeFile(join(out, 'embedded-' + document.layout + '-' + width + '-' + (document.qr ? 'qr' : 'no-qr') + '.pdf'), pdf);
     }
+    const rollMetrics = [];
+    for (const document of result.rollDocuments) {
+      await sheet.setContent(document.html);
+      await sheet.evaluate(async () => {
+        await window.document.fonts.ready;
+        await Promise.all(Array.from(window.document.images, image => image.decode()));
+      });
+      const filename = 'roll-' + document.layout + '-' + width + '-' + document.count + '.pdf';
+      await sheet.pdf({ path: join(out, filename), preferCSSPageSize: true, printBackground: true, displayHeaderFooter: false });
+      rollMetrics.push({ filename, layout: document.layout, count: document.count, heightMm: document.heightMm });
+    }
+    await writeFile(join(out, 'roll-metrics-' + width + '.json'), JSON.stringify(rollMetrics));
     await sheet.close();
   }
   console.log('PASS: rendered paid four-column logo receipts at both widths.');
