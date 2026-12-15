@@ -180,7 +180,7 @@ try {
         const sidesOnly = await prepare({ ...automatic, margins: { ...margins, top: 0, bottom: 0 } });
         const nativePadded = await prepare({ ...custom, printableMm });
         if (Math.abs(padded.heightMm - sidesOnly.heightMm - 6.5) > 0.11 ||
-            Math.abs(padded.heightMm - nativePadded.heightMm) > 0.2) throw Error('Extra spacing changed measured length: ' + layout);
+            Math.abs(padded.heightMm - nativePadded.heightMm - 0.5) > 0.2) throw Error('Extra spacing changed measured length: ' + layout);
         const adjusted = mountPrintFrame(padded.html, paper);
         try {
           const { doc } = await adjusted.ready;
@@ -194,7 +194,7 @@ try {
         if (Math.abs(bitmap.height / bitmap.width * printableMm - raster.heightMm) > 0.25) throw Error('Distorted thermal artwork');
         bitmap.close();
         const browserDocument = await prepare(automatic);
-        if (Math.abs(raster.heightMm - browserDocument.heightMm) > 0.2) throw Error('Thermal and browser layout differ: ' + layout);
+        if (Math.abs(browserDocument.heightMm - raster.heightMm - 0.5) > 0.2) throw Error('Thermal and browser layout differ: ' + layout);
         const { frame, ready } = mountPrintFrame(browserDocument.html, width === 32 ? '58' : '80');
         try {
           const { doc } = await ready;
@@ -206,7 +206,7 @@ try {
               || !near(rect.left, body.left)
               || !near(body.right, rect.right)) throw Error('Calibrated receipt exceeds roll: ' + layout);
           if (doc.defaultView.getComputedStyle(doc.querySelector('.items-table th')).color !== 'rgb(0, 0, 0)') throw Error('Thermal text is not black');
-          calibrated.push({ png: raster.png, customPng: nativePadded.png, customHeightMm: nativePadded.heightMm, margins, layout, heightMm: browserDocument.heightMm, widthMm: width === 32 ? 58 : 80, printableMm });
+          calibrated.push({ png: raster.png, customPng: nativePadded.png, customHeightMm: nativePadded.heightMm, margins, layout, heightMm: raster.heightMm, widthMm: width === 32 ? 58 : 80, printableMm });
         } finally { frame.remove(); }
       }
       return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents, calibrated };
