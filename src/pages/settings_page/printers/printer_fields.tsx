@@ -25,14 +25,14 @@ export default function PrinterFields({ categories, register, control, errors, s
     <>
       <Input label="Printer name" maxLength={30} error={errors.label?.message as string} {...register('label')} />
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-sm font-medium text-ink">Prints</legend>
+        <legend className="mb-1 text-sm font-medium text-ink">Use this printer for</legend>
         <Checkbox label="Customer receipts" value="receipt" {...register('prints')} />
         <Checkbox label="Kitchen slips" value="kitchen" {...register('prints')} />
       </fieldset>
       <PrinterCategories register={register} control={control} categories={categories} />
       <div className="border-t border-border pt-4">
         <ReceiptLayout control={control} register={register} setValue={setValue}
-          paper={Number(selected) === 32 ? '58' : '80'} connected
+          paper={Number(selected) === 32 ? '58' : '80'}
           onPaper={value => setValue('width', value === '58' ? 32 : 48, { shouldDirty: true })} detected={width} />
       </div>
     </>

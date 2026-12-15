@@ -11,23 +11,50 @@ import printerSchema from './printer_schema';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 afterEach(() => { cleanup(); localStorage.clear(); });
 
-it('shows the detected text width and protects amounts on a narrower Windows head', async () => {
+it('keeps margins visible, resets them from the heading, and protects amounts on a narrower Windows head', async () => {
   vi.mocked(invoke).mockResolvedValue({ paperWidthMm: 58, printableWidthMm: 44, leftMm: 5 });
   const save = vi.fn();
   render(<Form noValidate schema={printerSchema.extend({ calibration: printerCalibrationSchema })}
-    defaultValues={{ label: 'Counter', width: 48, prints: ['receipt'], categoryIds: [], calibration: { darkerText: false } }}
+    defaultValues={{ label: 'Counter', width: 48, prints: ['receipt', 'kitchen'], categoryIds: [], calibration: { darkerText: false } }}
     onSubmit={({ data }) => save(data)}
     component={props => <>
-      <PrinterFields categories={[]} destination={{ scope: 'branch', printer: 'Counter' }} {...props} />
+      <PrinterFields categories={[
+        { _id: 'drinks', name: 'Drinks' },
+        { _id: 'karahi', name: 'Karahi' },
+        { _id: 'bbq', name: 'BBQ' },
+      ]} destination={{ scope: 'branch', printer: 'Counter' }} {...props} />
       <button type="submit">Save</button>
     </>} />);
-  fireEvent.click(screen.getByText('Extra margins'));
-  expect(await screen.findByText('44 mm for text')).toBeTruthy();
+
+  expect(screen.getByText('Print margins')).toBeTruthy();
+  expect(screen.queryByText('Extra margins')).toBeNull();
+  expect(screen.queryByText('Automatic')).toBeNull();
+  expect(screen.queryByText(/mm for text/)).toBeNull();
+
+  const reset = screen.getByRole('button', { name: 'Reset margins' });
+  expect(reset.parentElement?.textContent).toContain('Print margins');
+  expect(reset).toBeDisabled();
+
+  const categories = screen.getByRole('group', { name: 'Only these categories' });
+  expect(categories.querySelector('.grid-cols-2')).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'Drinks' })).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'Karahi' })).toBeTruthy();
+
   for (const side of ['Left', 'Right']) {
     fireEvent.change(screen.getByLabelText(side + ' (mm)'), { target: { value: '8' } });
   }
-  expect(screen.getByText('32 mm for text')).toBeTruthy();
+  expect(reset).not.toBeDisabled();
   expect(screen.getByRole('status').textContent).toContain('Side margins are reduced');
+
+  fireEvent.click(reset);
+  expect((screen.getByLabelText('Left (mm)') as HTMLInputElement).value).toBe('0');
+  expect((screen.getByLabelText('Right (mm)') as HTMLInputElement).value).toBe('0');
+
+  for (const side of ['Left', 'Right']) {
+    fireEvent.change(screen.getByLabelText(side + ' (mm)'), { target: { value: '8' } });
+  }
+  expect(screen.getByRole('status').textContent).toContain('Side margins are reduced');
+
   fireEvent.click(screen.getByText('Save'));
   const margins = { top: 0, bottom: 0, left: 8, right: 8 };
   await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ calibration: { darkerText: false, margins } })));
