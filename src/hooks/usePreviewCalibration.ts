@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { BrowserPaperWidth } from '../utils/browser_paper_width';
 import { desktopPrintScope, listWindowsPrinters, loadPrinterAssignments } from '../utils/desktop_print_connection';
 import { printTarget, printerCalibrationSchema, type PrintProfile } from '../utils/printer_calibration';
 import { loadBrowserCalibration } from '../utils/receipt_calibration';
 
+export const PrinterPreviewContext = createContext<PrintProfile | undefined>(undefined);
+
 const defaults = printerCalibrationSchema.parse({});
 
 export default function usePreviewCalibration({ paper, kind }: { paper: BrowserPaperWidth; kind: 'receipt' | 'kitchen' }) {
   const desktop = (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true;
-  const scope = desktop ? desktopPrintScope() : '';
+  const draft = useContext(PrinterPreviewContext);
+  const scope = desktop && !draft ? desktopPrintScope() : '';
   const key = JSON.stringify([scope, paper, kind]);
   const [saved, setSaved] = useState<{ key: string; profile: PrintProfile }>();
 
@@ -31,6 +34,7 @@ export default function usePreviewCalibration({ paper, kind }: { paper: BrowserP
     return () => { active = false; };
   }, [scope, paper, kind, key]);
 
+  if (draft) return draft;
   if (!desktop) return loadBrowserCalibration(paper);
   return saved?.key === key ? saved.profile : defaults;
 }

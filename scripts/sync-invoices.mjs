@@ -8,6 +8,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
+const patch = new URL('windows-top-trim.patch', import.meta.url);
 const lock = new URL('invoice-source.json', import.meta.url);
 const files = [
   'hooks/useReceiptShortcut.ts',
@@ -46,7 +47,8 @@ function digest(file, data) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 export function verifyInvoices() {
-  const { hashes } = JSON.parse(readFileSync(lock, 'utf8'));
+  const { hashes, desktopPatch } = JSON.parse(readFileSync(lock, 'utf8'));
+  if (desktopPatch !== digest('patch', readFileSync(patch))) throw Error('Refresh the Windows top trim patch pin');
   for (const file of files) {
     if (digest(file, readFileSync(new URL('src/' + file, root))) !== hashes[file]) {
       throw Error(file + ' differs from the pinned Restora Web invoice. Update the web source and run scripts/sync-invoices.mjs.');
@@ -62,9 +64,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const hashes = {};
     for (const [file, data] of entries) {
       writeFileSync(new URL('src/' + file, root), data);
-      hashes[file] = digest(file, data);
     }
-    writeFileSync(lock, JSON.stringify({ repository: 'ubaidbadar/restora-web', commit, hashes }, null, 2) + '\n');
+    // Replay the local-only Windows adjustment on each web refresh. Fail on source drift.
+    execFileSync('git', ['apply', fileURLToPath(patch)], { cwd: root });
+    const desktopPatch = digest('patch', readFileSync(patch));
+    for (const file of files) {
+      hashes[file] = digest(file, readFileSync(new URL('src/' + file, root)));
+    }
+    writeFileSync(lock, JSON.stringify({ repository: 'ubaidbadar/restora-web', commit, desktopPatch, hashes }, null, 2) + '\n');
   }
   verifyInvoices();
 }

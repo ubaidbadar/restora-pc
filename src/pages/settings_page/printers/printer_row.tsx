@@ -21,7 +21,9 @@ interface PrinterRowProps {
 function summary(printer: Printer, categories: MenuCategory[]) {
   const names = categories.filter((category) => printer.categoryIds.includes(category._id)).map((category) => category.name);
   return [
-    printer.prints.includes('kitchen') && `Kitchen slips${names.length ? ` (${names.join(', ')})` : ''}`,
+    printer.prints.includes('kitchen') && (printer.categoryIds.length
+      ? `Kitchen slips (${names.length ? names.join(', ') : 'selected categories'})`
+      : 'Kitchen slips (all categories)'),
     printer.prints.includes('receipt') && 'Receipts',
     printer.width === 32 ? '58 mm' : '80 mm',
     printer.label !== printer.systemName && printer.systemName,

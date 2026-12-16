@@ -1,0 +1,113 @@
+diff --git a/src/pages/settings_page/printers/receipt_layout.tsx b/src/pages/settings_page/printers/receipt_layout.tsx
+index 42a0794..821577f 100644
+--- a/src/pages/settings_page/printers/receipt_layout.tsx
++++ b/src/pages/settings_page/printers/receipt_layout.tsx
+@@ -10,6 +10,7 @@ type Props = Pick<FormComponentProps, 'control' | 'register' | 'setValue'> & {
+   paper: Paper;
+   onPaper?: (paper: Paper) => void;
+   detected?: number;
++  allowTopTrim?: boolean;
+   calibrationPath?: string;
+ };
+
+diff --git a/src/pages/settings_page/printers/receipt_margins.tsx b/src/pages/settings_page/printers/receipt_margins.tsx
+index 56fbb20..38a2972 100644
+--- a/src/pages/settings_page/printers/receipt_margins.tsx
++++ b/src/pages/settings_page/printers/receipt_margins.tsx
+@@ -3,20 +3,21 @@ import { useWatch } from 'react-hook-form';
+ import type FormComponentProps from '../../../types/form_component_props';
+ import Button from '../../../ui/button';
+ import Input from '../../../ui/input';
+-import { fitMargins, marginLimits, marginSchema, zeroMargins, type Margins } from '../../../utils/receipt_calibration';
++import { desktopMarginSchema, minimumTop, fitMargins, marginLimits, marginSchema, zeroMargins, type Margins } from '../../../utils/receipt_calibration';
+
+ type Props = Pick<FormComponentProps, 'control' | 'register' | 'setValue'> & {
+   width?: number;
++  allowTopTrim?: boolean;
+   calibrationPath?: string;
+ };
+ const edges = Object.keys(marginLimits) as (keyof Margins)[];
+
+-export default function ReceiptMargins({ control, register, setValue, width, calibrationPath = 'calibration' }: Props) {
++export default function ReceiptMargins({ control, register, setValue, width, allowTopTrim, calibrationPath = 'calibration' }: Props) {
+   const path = calibrationPath + '.margins';
+   const values = useWatch({ control, name: path }) ?? zeroMargins;
+-  const result = marginSchema.safeParse(values);
++  const result = (allowTopTrim ? desktopMarginSchema : marginSchema).safeParse(values);
+   const margins = result.success ? result.data : zeroMargins;
+-  const changed = !result.success || edges.some(edge => margins[edge] > 0);
++  const changed = !result.success || edges.some(edge => margins[edge] !== 0);
+   const fitted = width ? fitMargins(margins, width) : margins;
+   const reset = () => {
+     for (const edge of edges) setValue(path + '.' + edge, 0, { shouldDirty: true, shouldValidate: true });
+@@ -30,11 +31,12 @@ export default function ReceiptMargins({ control, register, setValue, width, cal
+       <div className="grid grid-cols-2 gap-3">
+         {edges.map(edge => (
+           <Input key={path + '.' + edge} label={edge[0]!.toUpperCase() + edge.slice(1) + ' (mm)'}
+-            type="number" min={0} max={marginLimits[edge]} step={0.1} inputMode="decimal"
++            type="number" min={allowTopTrim && edge === 'top' ? minimumTop : 0} max={marginLimits[edge]} step={0.1} inputMode="decimal"
+             defaultValue={0} error={result.error?.issues.find(issue => issue.path[0] === edge)?.message}
+             {...register(path + '.' + edge, { valueAsNumber: true })} />
+         ))}
+       </div>
++      {allowTopTrim && <p className="text-sm text-muted">Use a negative Top value down to −6 mm to remove blank space on this PC. Printer feed may still add a gap.</p>}
+       {fitted !== margins && <p role="status" className="text-sm text-muted">Side margins are reduced on this roll to keep the amounts readable.</p>}
+     </div>
+   );
+diff --git a/src/utils/receipt_calibration.ts b/src/utils/receipt_calibration.ts
+index 18d18d2..0c92c34 100644
+--- a/src/utils/receipt_calibration.ts
++++ b/src/utils/receipt_calibration.ts
+@@ -1,12 +1,14 @@
+ import { z } from 'zod';
+
+ export const marginLimits = { top: 10, bottom: 10, left: 8, right: 8 } as const;
+-const distance = (max: number) => z.number({ error: 'Enter a distance' })
+-  .min(0, 'Use 0 or more').max(max, 'Maximum ' + max + ' mm').multipleOf(0.1, 'Use one decimal place');
++export const minimumTop = -6;
++const distance = (max: number, min = 0) => z.number({ error: 'Enter a distance' })
++  .min(min, 'Use ' + min + ' or more').max(max, 'Maximum ' + max + ' mm').multipleOf(0.1, 'Use one decimal place');
+ export const marginSchema = z.object({
+   top: distance(marginLimits.top), bottom: distance(marginLimits.bottom),
+   left: distance(marginLimits.left), right: distance(marginLimits.right),
+ });
++export const desktopMarginSchema = marginSchema.extend({ top: distance(marginLimits.top, minimumTop) });
+ export type Margins = z.infer<typeof marginSchema>;
+ export const zeroMargins: Margins = { top: 0, bottom: 0, left: 0, right: 0 };
+
+@@ -22,7 +24,7 @@ export function fitMargins(margins: Margins, width: number) {
+
+ export const printerCalibrationSchema = z.object({
+   // Only explicitly saved, nested margins opt in. Ignore obsolete flat offsets.
+-  margins: marginSchema.optional(),
++  margins: desktopMarginSchema.optional(),
+   darkerText: z.boolean().default(true),
+ });
+
+@@ -55,11 +57,17 @@ export function calibratedReceiptHtml(html: string, calibration?: PrinterCalibra
+   if (!calibration || html.includes('<style id="restora-printer-calibration">')) return html;
+   const { darkerText, printableMm: width, printableLeftMm } = calibration;
+   if (width !== undefined && (!Number.isFinite(width) || width < 30 || width > 80)) throw Error('Invalid printable width');
+-  const margins = fitMargins(marginSchema.parse(calibration.margins ?? zeroMargins), width ?? 48);
+-  const padding = [margins.top, margins.right, margins.bottom, margins.left].map(mm => mm + 'mm').join(' ');
++  const margins = fitMargins(desktopMarginSchema.parse(calibration.margins ?? zeroMargins), width ?? 48);
++  const padding = [Math.max(0, margins.top), margins.right, margins.bottom, margins.left].map(mm => mm + 'mm').join(' ');
+   // Padding is part of the measured body. The article carries only the
+   // device insets in preview, since GDI starts at the printable origin.
+   const extra = 'body { box-sizing:border-box; padding:' + padding + ' !important }';
++  // Trim only the template's own top padding. Never shift ink outside the printable area.
++  const trim = margins.top < 0 ? `
++    body.light .receipt,body.standard .kot { padding-top:max(0mm, calc(3.5mm + ${margins.top}mm)) !important }
++    body.professional .receipt { padding-top:max(0mm, calc(6mm + ${margins.top}mm)) !important }
++    body.lite .kot { padding-top:max(0mm, calc(3mm + ${margins.top}mm)) !important }
++  ` : '';
+   const insets = (paper: 58 | 80) => {
+     const gap = Math.max(0, paper - (width ?? defaultPrintWidth(paper)));
+     const left = printableLeftMm !== undefined && Number.isFinite(printableLeftMm)
+@@ -88,5 +96,5 @@ export function calibratedReceiptHtml(html: string, calibration?: PrinterCalibra
+     }
+     .status-pill--updated,.diff-tag--add,.cancel-banner { color:#fff !important; }
+   ` : '';
+-  return html.replace('</head>', '<style id="restora-printer-calibration">' + extra + media + contrast + '</style></head>');
++  return html.replace('</head>', '<style id="restora-printer-calibration">' + extra + trim + media + contrast + '</style></head>');
+ }

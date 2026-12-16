@@ -190,6 +190,13 @@ try {
           if (spaces.some((px, i) => Math.abs(px * 25.4 / 96 - [2.5, 3, 4, 1][i]) > 0.05)) throw Error('Incorrect manual margins');
         } finally { adjusted.frame.remove(); }
         const raster = await prepare({ ...automatic, printableMm });
+        const builtIn = layout === 'professional' ? 6 : layout === 'lite' ? 3 : 3.5;
+        for (const top of [-1.5, -6]) {
+          const trimmed = await prepare({ ...automatic, printableMm, margins: { top, left: 0, right: 0, bottom: 0 } });
+          if (Math.abs(raster.heightMm - trimmed.heightMm - Math.min(-top, builtIn)) > 0.11) {
+            throw Error('Top correction did not stop at the content edge: ' + layout);
+          }
+        }
         const bitmap = await createImageBitmap(new Blob([Uint8Array.from(raster.png)]));
         if (Math.abs(bitmap.height / bitmap.width * printableMm - raster.heightMm) > 0.25) throw Error('Distorted thermal artwork');
         bitmap.close();

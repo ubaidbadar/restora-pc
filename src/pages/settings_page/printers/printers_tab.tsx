@@ -14,7 +14,7 @@ import type Printer from '../../../types/printer';
 import { desktopPrintScope, listWindowsPrinters, loadPrinterAssignments, savePrinterAssignment, type WindowsPrinter } from '../../../utils/desktop_print_connection';
 import PrinterFields from './printer_fields';
 import printerSchema from './printer_schema';
-import { loadPrinterCalibration, savePrinterCalibration, printerCalibrationSchema } from '../../../utils/printer_calibration';
+import { effectiveCalibration, savePrinterCalibration, printerCalibrationSchema } from '../../../utils/printer_calibration';
 
 import AgentsCard from './agents_card';
 import toast from '../../../utils/toast';
@@ -79,10 +79,9 @@ function NativePrinters({ scope }: { scope: string }) {
           const saved = assignments.find(p => p.systemName === printer.name);
           const names = categories.filter(c => saved?.categoryIds.includes(c._id)).map(c => c.name);
           const summary = [
-            saved && 'Automatic roll sizing',
             saved && saved.label !== printer.name && printer.name,
             saved?.prints.includes('receipt') && 'Customer receipts',
-            saved?.prints.includes('kitchen') && (saved.categoryIds.length ? names.join(', ') || 'Selected kitchen categories' : 'All kitchen categories'),
+            saved?.prints.includes('kitchen') && `Kitchen slips (${saved.categoryIds.length ? names.join(', ') || 'selected categories' : 'all categories'})`,
             printer.isDefault && unassigned('receipt') && 'Customer receipts (as default)',
             printer.isDefault && unassigned('kitchen') && 'Kitchen slips (as default)',
           ].filter(Boolean).join(' · ');
@@ -96,7 +95,7 @@ function NativePrinters({ scope }: { scope: string }) {
                 <p className="text-sm text-muted">{summary || 'Prints nothing'}</p>
               </div>
               {mayConfigure && <FormDrawer title={printer.name} schema={nativePrinterSchema}
-                defaultValues={{ calibration: saved?.calibration ?? loadPrinterCalibration(scope, printer.name), label: saved?.label ?? printer.name.slice(0, 30), width: saved?.width ?? 48, prints: saved?.prints ?? [], categoryIds: saved?.categoryIds ?? [] }}
+                defaultValues={{ calibration: effectiveCalibration(scope, printer.name, saved?.calibration), label: saved?.label ?? printer.name.slice(0, 30), width: saved?.width ?? 48, prints: saved?.prints ?? [], categoryIds: saved?.categoryIds ?? [] }}
                 onSave={async values => {
                   const { calibration, ...assignment } = nativePrinterSchema.parse(values);
                   await savePrinterAssignment(scope, printer.name, { ...assignment, calibration });

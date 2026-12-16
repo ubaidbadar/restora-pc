@@ -27,12 +27,27 @@ async function geometryFor(printer: string, heightMm?: number) {
   return geometry;
 }
 
+// The server accepts nonnegative margins only. Restore this PC's correction
+// on a synced zero, while respecting a new positive top margin from the server.
+export function effectiveCalibration(scope: string, printer: string, saved?: PrinterCalibration): PrinterCalibration {
+  const local = loadPrinterCalibration(scope, printer);
+  if (!saved) return local;
+  const top = local.margins?.top ?? 0;
+  if (top < 0 && saved.margins?.top === 0) return { ...saved, margins: { ...saved.margins, top } };
+  return saved;
+}
+
+export function syncedCalibration(profile?: PrinterCalibration) {
+  if (!profile?.margins || profile.margins.top >= 0) return profile;
+  return { ...profile, margins: { ...profile.margins, top: 0 } };
+}
+
 // One snapshot for the template choice and printable area. The Windows
 // queue owns the loaded roll. A saved width only selects fixed-sheet layout.
 export async function printTarget(scope: string, printer: string, selected: 32 | 48 = 48, saved?: PrinterCalibration) {
   const geometry = await geometryFor(printer);
   const width: 32 | 48 = geometry.paperWidthMm > 100 ? selected : geometry.paperWidthMm < 65 ? 32 : 48;
-  const profile = fitPrinterCalibration(saved ?? loadPrinterCalibration(scope, printer), width === 32 ? 58 : 80, geometry);
+  const profile = fitPrinterCalibration(effectiveCalibration(scope, printer, saved), width === 32 ? 58 : 80, geometry);
   return { width, calibration: profile.printableMm === undefined ? profile : { ...profile, printer } };
 }
 
