@@ -58,7 +58,7 @@ export default function LoginPage() {
           }
           fields={({ register, errors }) => (
             <>
-              <Input label="Email" type="email" autoComplete="email" inputMode="email" required autoFocus {...register('email')} error={fieldError(errors, 'email')} />
+              <Input label="Email" type="email" autoComplete="username" inputMode="email" required autoFocus {...register('email')} error={fieldError(errors, 'email')} />
               <PasswordInput label="Password" autoComplete="current-password" required {...register('password')} error={fieldError(errors, 'password')} />
               <Button as={Link} to="/reset-password" variant="primaryLink" className="self-end text-sm">
                 Forgot password?
