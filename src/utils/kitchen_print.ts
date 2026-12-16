@@ -153,7 +153,7 @@ export function buildKitchenPrintHtml(order: Order, width: 32 | 48 = 48, layout:
   const css = [
     '@font-face{font-family:"Plus Jakarta Sans";font-weight:200 800;src:url("' + jakarta + '") format("woff2")}',
     '@font-face{font-family:"JetBrains Mono";font-weight:100 800;src:url("' + jetbrains + '") format("woff2")}',
-    '@page{size:' + paperMm + 'mm auto;margin:0}',
+    '@page{margin:0}',
     '*{box-sizing:border-box;margin:0;padding:0}',
     'html,body{width:' + paperMm + 'mm;margin:0;background:#fff;color:#111;font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-weight:500;-webkit-font-smoothing:antialiased;text-size-adjust:100%;overflow-wrap:anywhere}',
     'body{font-size:12px;line-height:1.35}',

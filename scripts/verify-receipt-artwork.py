@@ -2,6 +2,8 @@
 from pathlib import Path
 from PIL import Image, ImageChops, ImageFilter, ImageStat
 import sys
+import json
+import fitz
 
 def normalized(image):
     image = image.convert("L")
@@ -40,8 +42,29 @@ for width in (32, 48):
     professional_web = Image.open(root / f"web-professional-{width}.png")
     assert professional.width >= (700 if width == 32 else 1050), f"{width}: professional artwork is not high resolution"
     compare(professional, professional_web, f"{width}-column professional native/browser")
+    # Inspect the real, uncropped PDF, not just a screenshot of its ink.
+    metrics = json.loads((root / f"roll-metrics-{width}.json").read_text())
+    assert len(metrics) == 12, "Missing receipt size regression samples"
+    for layout in ("light", "professional", "standard", "lite"):
+        heights = []
+        for sample in sorted((m for m in metrics if m["layout"] == layout), key=lambda m: m["count"]):
+            with fitz.open(root / sample["filename"]) as pdf:
+                assert len(pdf) == 1, f"{sample['filename']}: unexpected pagination"
+                page = pdf[0]
+                physical_width = page.rect.width * 25.4 / 72
+                physical_height = page.rect.height * 25.4 / 72
+                assert abs(physical_width - (58 if width == 32 else 80)) <= 0.5, f"{sample['filename']}: wrong roll width"
+                assert abs(physical_height - sample["heightMm"]) <= 0.5, f"{sample['filename']}: incorrect PDF length"
+                pix = page.get_pixmap(matrix=fitz.Matrix(3, 3), colorspace=fitz.csGRAY, alpha=False)
+                ink = Image.frombytes("L", (pix.width, pix.height), pix.samples).point(lambda v: 255 if v < 210 else 0)
+                bounds = ink.getbbox()
+                assert bounds, "Blank PDF"
+                trailing = (pix.height - bounds[3]) * physical_height / pix.height
+                assert trailing <= 12, f"{sample['filename']}: excessive trailing paper ({trailing:.2f} mm)"
+                assert "Restora" in page.get_text(), f"{sample['filename']}: missing footer"
+                heights.append(physical_height)
+        assert len(heights) == 3 and heights[0] < heights[1] < heights[2], f"{layout}: paper length must grow with receipt content"
 if len(sys.argv) > 2:
-    import fitz
     pdf = fitz.open(sys.argv[2])
     assert len(pdf) == 1, "Windows split a single receipt"
     pix = pdf[0].get_pixmap(matrix=fitz.Matrix(3, 3), alpha=False)

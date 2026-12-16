@@ -102,7 +102,7 @@ export function buildPrintHtml(order: Order, kind: 'kitchen' | 'receipt', width:
   }).join('');
 
   const documentHtml = (classes: string, css: string, content: string) =>
-    `<!doctype html><html><head><meta charset="utf-8"><title>Order ${token}</title><style>${css}</style></head><body class="${classes}">${content}</body></html>`;
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Order ${token}</title><style>${css}</style></head><body class="${classes}">${content}</body></html>`;
 
   const { logo, restaurant, phone, footer, showVerificationQr } = receiptHeader;
   const source = logo?.startsWith('/uploads/') ? 'https://restora.live' + logo : logo;
@@ -213,7 +213,7 @@ export function mountPrintFrame(html: string, paper: '58' | '80') {
   frame.setAttribute('aria-hidden', 'true');
   frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
   frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${paper}mm;height:1px;border:0;max-width:none;pointer-events:none`;
-  const ready = new Promise<{ doc: Document; heightMm: number }>((resolve, reject) => {
+  const ready = new Promise<{ doc: Document; heightMm: number; pageHeightMm: number }>((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Receipt layout timed out')), 12000);
     frame.addEventListener('load', () => {
       const doc = frame.contentDocument;
@@ -222,14 +222,31 @@ export function mountPrintFrame(html: string, paper: '58' | '80') {
         reject(new Error('Receipt layout unavailable'));
         return;
       }
+      // The narrow measurement viewport must not reserve space for a scrollbar.
+      const viewport = doc.createElement('style');
+      viewport.id = 'restora-print-viewport';
+      doc.getElementById(viewport.id)?.remove();
+      viewport.textContent = 'html { scrollbar-width:none; }';
+      doc.head.appendChild(viewport);
       void receiptReady(doc).then(() => {
-        const bounds = doc.body.getBoundingClientRect();
-        if (bounds.height <= 0 || bounds.height > 10000 || doc.body.scrollWidth > Math.ceil(bounds.width) + 1) throw new Error('Receipt does not fit the selected paper');
-        const heightMm = rollHeightMm(bounds.height);
+        const body = doc.body;
+        const bounds = body.getBoundingClientRect();
+        // Include vertical overflow, but do not add space for integer scrollHeight rounding.
+        if (body.scrollHeight > Math.ceil(bounds.height)) body.style.minHeight = body.scrollHeight + 'px';
+        const measured = body.getBoundingClientRect();
+        if (measured.height <= 0 || measured.height > 10000 || body.scrollWidth > Math.ceil(measured.width) + 1) throw new Error('Receipt does not fit the selected paper');
+        const heightMm = rollHeightMm(measured.height);
+        // CSS pagination rounds differently from screen layout. Reserve 0.5 mm
+        // for that boundary only; native thermal artwork uses heightMm unchanged.
+        const pageHeightMm = rollHeightMm(measured.height + 0.5 * 96 / 25.4);
+        frame.style.height = pageHeightMm + 'mm';
         const page = doc.createElement('style');
-        page.textContent = '@page { size: ' + paper + 'mm ' + heightMm + 'mm; margin: 0; }';
+        page.id = 'restora-print-page';
+        doc.getElementById(page.id)?.remove();
+        page.textContent = '@page { size: ' + paper + 'mm ' + pageHeightMm + 'mm; margin: 0; }'
+          + '@media print { html { width:' + paper + 'mm; margin:0; } body { margin:0; } }';
         doc.head.appendChild(page);
-        resolve({ doc, heightMm });
+        resolve({ doc, heightMm, pageHeightMm });
       }).catch(reject).finally(() => clearTimeout(timeout));
     }, { once: true });
   });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { calibratedReceiptHtml, fitPrinterCalibration, loadPrinterCalibration, savePrinterCalibration } from './printer_calibration';
+import { effectiveCalibration, syncedCalibration, calibratedReceiptHtml, fitPrinterCalibration, loadPrinterCalibration, savePrinterCalibration } from './printer_calibration';
 
 beforeEach(() => localStorage.clear());
 
@@ -41,4 +41,18 @@ describe('per-printer thermal calibration', () => {
     expect(calibratedReceiptHtml(html, { ...defaults, darkerText: false })).not.toContain('color:#000');
     expect(calibratedReceiptHtml(html)).toBe(html);
   });
+});
+
+it('keeps negative top spacing local while respecting server changes and a local reset', () => {
+  const local = { darkerText: false, margins: { top: -3.5, left: 2, right: 1, bottom: 1 } };
+  savePrinterCalibration('scope', 'FIT', local);
+  const cloud = syncedCalibration(local)!;
+  expect(cloud.margins?.top).toBe(0);
+  expect(local.margins.top).toBe(-3.5);
+  expect(effectiveCalibration('scope', 'FIT', cloud)).toEqual(local);
+  expect(effectiveCalibration('scope', 'other', cloud)).toEqual(cloud);
+  const updated = { ...local, margins: { ...local.margins, top: 1 } };
+  expect(effectiveCalibration('scope', 'FIT', updated)).toEqual(updated);
+  savePrinterCalibration('scope', 'FIT', cloud);
+  expect(effectiveCalibration('scope', 'FIT', cloud)).toEqual(cloud);
 });

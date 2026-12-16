@@ -1,4 +1,4 @@
-import { printTarget } from './printer_calibration';
+import { printTarget, syncedCalibration } from './printer_calibration';
 import axios from 'axios';
 import { invoke } from '@tauri-apps/api/core';
 import api from '../config/api';
@@ -129,7 +129,7 @@ async function pollConnectedDesktop(scope: string, active: () => boolean) {
       for (const edit of edits) {
         if (!current() || !printers.includes(edit.systemName)) continue;
         const { data: updated } = await api.patch<PrintAgent>(`/print-agents/${linked.agentId}/printers/${encodeURIComponent(edit.systemName)}`, {
-          label: edit.label, prints: edit.prints, categoryIds: edit.categoryIds, width: edit.width, copies: edit.copies, calibration: edit.calibration,
+          label: edit.label, prints: edit.prints, categoryIds: edit.categoryIds, width: edit.width, copies: edit.copies, calibration: syncedCalibration(edit.calibration),
         });
         if (!current()) return;
         configured = updated.printers;

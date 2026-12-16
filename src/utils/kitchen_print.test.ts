@@ -65,7 +65,8 @@ describe('centralized kitchen slip renderer', () => {
         expect(doc.body.textContent).not.toContain('Ahmed Raza');
       }
       expect(doc.body.textContent).toContain('Roghni Naan');
-      expect(html).toContain(width === 32 ? '@page{size:58mm auto' : '@page{size:80mm auto');
+      expect(html).toContain('@page{margin:0}');
+      expect(html).not.toContain('mm auto');
       expect(html).not.toContain('fonts.googleapis.com');
       expect(doc.body.textContent).not.toContain('1400');
       expect(doc.body.textContent).not.toContain('Rs');

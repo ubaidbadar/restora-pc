@@ -1,6 +1,7 @@
 {
   "repository": "ubaidbadar/restora-web",
-  "commit": "ae447042d793dd59eba80c9e23090ec1d1d230fd",
+  "commit": "3d300446ce873aac766367e8fac50fb14ae4267d",
+  "desktopPatch": "3c75546f335784bfef83dc1657be2eb9f310a84674f238ec1cab8359092e5781",
   "hashes": {
     "hooks/useReceiptShortcut.ts": "57b2e0adb1c07f2f8fd4b405d2251f3f7067d0b268da0636c590397c76558b63",
     "pages/settings_page/index.tsx": "2a20aba65acaf989381af75389939b2b32f78483b8b11613fe2df6030f7f4496",
@@ -11,7 +12,8 @@
     "pages/settings_page/receipt_preview.tsx": "acc6073747f6873d9650808ef162522439be88205cd4eaaa42c3e865a5acfaf5",
     "pages/settings_page/kitchen_sample.ts": "923f92c2cdfa9852e031ce30015411a40cda910ea352cb700c5bf3d7ab0fe859",
     "pages/settings_page/print_preview_frame.tsx": "2cbe3abcdce616433429d23032cc1c319c18d603a5e835adb274048a46f1677f",
-    "pages/settings_page/printers/receipt_margins.tsx": "3763026d478723eb30e16c770cc13ceef17cbf3aeeed241d4c2c26571d929e9a",
+    "pages/settings_page/printers/receipt_layout.tsx": "e8f29fed0038257dee94a6b16b721bac5073fa1dd4acc33dc5fe3bbf62e877e1",
+    "pages/settings_page/printers/receipt_margins.tsx": "d0a9ecf3b183b532a425da439ffb5195f00093fd78ce7fc460ba845e38e44873",
     "pages/settings_page/restaurant_fields.tsx": "31cb8626b72b05e3a439f1ad71c491d274b1aab920067414eb2ef5fe81301efe",
     "pages/settings_page/restaurant_tab.tsx": "a4a89e76f5ec4a2f0906371af5daff82449ba290e8a6a5e85ae2407101965164",
     "pages/settings_page/save_bar.tsx": "b1dabfe403198e36882c4cdbf9440f73593f620fe2dfb029241ca585711000e9",
@@ -22,16 +24,15 @@
     "pages/settings_page/settings_sections.tsx": "4b6bfa5dab6e38b2796157b64a7b5ad4b9c3613e49c7fa8226d1795ed6e6f456",
     "ui/tabs.tsx": "7625a3dff32a0ea1df3582597ce6957d0bbe370ff003a5bd9f4e867c41fcde7e",
     "utils/browser_paper_width.ts": "e58104b304c61261243e9003968ad35c73fbf222ce749e744dab9cd3934485c3",
-    "utils/print_order.ts": "9ead6bcfa9992e08dbf7d7edfc25680235fe1f4d3c0a28170d8a199f9b8fb0fd",
-    "utils/receipt_calibration.ts": "471bbaa7c8a9364542d95a613223764f8f4fb5b45d670af8cc6df315fb5cd59a",
-    "utils/kitchen_print.ts": "b2982c267d5021baa136eac81bc86e6bc5822a23568cb523fed55d96489e45d1",
+    "utils/print_order.ts": "bcf0ee4523bcbe13c3ceeb82d4d4b78a678cfcdf4f3267cc7c30828b0aa0b8b8",
+    "utils/receipt_calibration.ts": "d6a0269651c5506daf5c183439e923458b3993321cd781478472d291d4892da5",
+    "utils/kitchen_print.ts": "e5a5a790621e5642c2e282e3ed00948772b86dbac14da4f33891a19a3305de02",
     "utils/payment_breakdown.ts": "c4ae79dad069ebe75163c728dbb4c5cb75390e589706a03fe35dceb4a834533a",
     "utils/invoice_verification.ts": "25fa11b7abe79d4ed4a6ce4999d53d7aa97cc21145e7ad328eb61d4502744db6",
     "utils/invoice/invoice.ts": "a49091341dd53ec7794dcceee88df7569570ed0e0eec4768bf7a82883f7745df",
     "utils/invoice/jetbrains-mono.woff2": "18be452724bfdc236c074ca94a249a7f41a86752c7d04ab258ce9ed5651f6a7e",
     "utils/invoice/jetbrains-mono-LICENSE.txt": "403581b69dac5cff4079205e01c6b467e56af449ecbd7247693ddb1baafa005b",
     "utils/invoice/plus-jakarta-sans.woff2": "153fc85b70298beeb1d61a5f723331649e7f23bb77302a66e61cb3e2fbdb5e79",
-    "utils/invoice/plus-jakarta-sans-LICENSE.txt": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af",
-    "pages/settings_page/printers/receipt_layout.tsx": "1fed3d908f343dd1fa1564af170b38a8d65b0612c1e6cedd0b5d2f5b682a36ef"
+    "utils/invoice/plus-jakarta-sans-LICENSE.txt": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af"
   }
 }

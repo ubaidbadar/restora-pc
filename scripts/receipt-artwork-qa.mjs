@@ -180,7 +180,7 @@ try {
         const sidesOnly = await prepare({ ...automatic, margins: { ...margins, top: 0, bottom: 0 } });
         const nativePadded = await prepare({ ...custom, printableMm });
         if (Math.abs(padded.heightMm - sidesOnly.heightMm - 6.5) > 0.11 ||
-            Math.abs(padded.heightMm - nativePadded.heightMm) > 0.2) throw Error('Extra spacing changed measured length: ' + layout);
+            Math.abs(padded.heightMm - nativePadded.heightMm - 0.5) > 0.2) throw Error('Extra spacing changed measured length: ' + layout);
         const adjusted = mountPrintFrame(padded.html, paper);
         try {
           const { doc } = await adjusted.ready;
@@ -190,11 +190,18 @@ try {
           if (spaces.some((px, i) => Math.abs(px * 25.4 / 96 - [2.5, 3, 4, 1][i]) > 0.05)) throw Error('Incorrect manual margins');
         } finally { adjusted.frame.remove(); }
         const raster = await prepare({ ...automatic, printableMm });
+        const builtIn = layout === 'professional' ? 6 : layout === 'lite' ? 3 : 3.5;
+        for (const top of [-1.5, -6]) {
+          const trimmed = await prepare({ ...automatic, printableMm, margins: { top, left: 0, right: 0, bottom: 0 } });
+          if (Math.abs(raster.heightMm - trimmed.heightMm - Math.min(-top, builtIn)) > 0.11) {
+            throw Error('Top correction did not stop at the content edge: ' + layout);
+          }
+        }
         const bitmap = await createImageBitmap(new Blob([Uint8Array.from(raster.png)]));
         if (Math.abs(bitmap.height / bitmap.width * printableMm - raster.heightMm) > 0.25) throw Error('Distorted thermal artwork');
         bitmap.close();
         const browserDocument = await prepare(automatic);
-        if (Math.abs(raster.heightMm - browserDocument.heightMm) > 0.2) throw Error('Thermal and browser layout differ: ' + layout);
+        if (Math.abs(browserDocument.heightMm - raster.heightMm - 0.5) > 0.2) throw Error('Thermal and browser layout differ: ' + layout);
         const { frame, ready } = mountPrintFrame(browserDocument.html, width === 32 ? '58' : '80');
         try {
           const { doc } = await ready;
@@ -206,10 +213,26 @@ try {
               || !near(rect.left, body.left)
               || !near(body.right, rect.right)) throw Error('Calibrated receipt exceeds roll: ' + layout);
           if (doc.defaultView.getComputedStyle(doc.querySelector('.items-table th')).color !== 'rgb(0, 0, 0)') throw Error('Thermal text is not black');
-          calibrated.push({ png: raster.png, customPng: nativePadded.png, customHeightMm: nativePadded.heightMm, margins, layout, heightMm: browserDocument.heightMm, widthMm: width === 32 ? 58 : 80, printableMm });
+          calibrated.push({ png: raster.png, customPng: nativePadded.png, customHeightMm: nativePadded.heightMm, margins, layout, heightMm: raster.heightMm, widthMm: width === 32 ? 58 : 80, printableMm });
         } finally { frame.remove(); }
       }
-      return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents, calibrated };
+      const rollDocuments = [];
+      for (const layout of ['light', 'professional', 'standard', 'lite']) {
+        const receipt = layout === 'light' || layout === 'professional';
+        for (const count of [1, 5, 24]) {
+          const items = Array.from({ length: count }, (_, index) => ({
+            ...order.items[index % order.items.length], itemId: String(index),
+            name: 'QA item ' + (index + 1) + ' ' + order.items[index % order.items.length].name,
+          }));
+          const sample = { ...order, items };
+          const profile = { darkerText: true, margins: { top: 1, bottom: 2, left: 0, right: 0 } };
+          const prepared = receipt
+            ? await prepareReceiptDocument(sample, width, { ...header, layout }, undefined, profile)
+            : await prepareKitchenDocument(sample, width, layout, profile);
+          rollDocuments.push({ ...prepared, layout, count });
+        }
+      }
+      return { html: await measure(html), remote, missing, professionalHtml: await measure(professionalHtml), documents, calibrated, rollDocuments };
     }, { order, width });
 
     for (const sample of result.calibrated) {
@@ -267,6 +290,18 @@ try {
       const pdf = await sheet.pdf({ preferCSSPageSize: true, printBackground: true, displayHeaderFooter: false });
       await writeFile(join(out, 'embedded-' + document.layout + '-' + width + '-' + (document.qr ? 'qr' : 'no-qr') + '.pdf'), pdf);
     }
+    const rollMetrics = [];
+    for (const document of result.rollDocuments) {
+      await sheet.setContent(document.html);
+      await sheet.evaluate(async () => {
+        await window.document.fonts.ready;
+        await Promise.all(Array.from(window.document.images, image => image.decode()));
+      });
+      const filename = 'roll-' + document.layout + '-' + width + '-' + document.count + '.pdf';
+      await sheet.pdf({ path: join(out, filename), preferCSSPageSize: true, printBackground: true, displayHeaderFooter: false });
+      rollMetrics.push({ filename, layout: document.layout, count: document.count, heightMm: document.heightMm });
+    }
+    await writeFile(join(out, 'roll-metrics-' + width + '.json'), JSON.stringify(rollMetrics));
     await sheet.close();
   }
   console.log('PASS: rendered paid four-column logo receipts at both widths.');

@@ -12,12 +12,14 @@ export default function PrinterCategories({ register, control, categories }: Pri
   const prints: string[] = useWatch({ control, name: 'prints' }) ?? [];
   if (!prints.includes('kitchen') || !categories.length) return null;
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 text-sm font-medium text-ink">Only these categories</legend>
-      <p className="text-sm text-muted">Leave all empty to print every dish. Tick Drinks on the bar printer, for example.</p>
-      {categories.map((category) => (
-        <Checkbox key={category._id} label={category.name} value={category._id} {...register('categoryIds')} />
-      ))}
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="text-heading text-ink">Only these categories</legend>
+      <p className="mb-1 text-sm text-muted">Kitchen slips only. Leave all unchecked to print every dish.</p>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+        {categories.map((category) => (
+          <Checkbox key={category._id} className="min-w-0 break-words" label={category.name} value={category._id} {...register('categoryIds')} />
+        ))}
+      </div>
     </fieldset>
   );
 }
