@@ -5,11 +5,14 @@ import Button from '../../../ui/button';
 import Input from '../../../ui/input';
 import { fitMargins, marginLimits, marginSchema, zeroMargins, type Margins } from '../../../utils/receipt_calibration';
 
-type Props = Pick<FormComponentProps, 'control' | 'register' | 'setValue'> & { width?: number };
+type Props = Pick<FormComponentProps, 'control' | 'register' | 'setValue'> & {
+  width?: number;
+  calibrationPath?: string;
+};
 const edges = Object.keys(marginLimits) as (keyof Margins)[];
-const path = 'calibration.margins';
 
-export default function ReceiptMargins({ control, register, setValue, width }: Props) {
+export default function ReceiptMargins({ control, register, setValue, width, calibrationPath = 'calibration' }: Props) {
+  const path = calibrationPath + '.margins';
   const values = useWatch({ control, name: path }) ?? zeroMargins;
   const result = marginSchema.safeParse(values);
   const margins = result.success ? result.data : zeroMargins;
@@ -26,7 +29,7 @@ export default function ReceiptMargins({ control, register, setValue, width }: P
       </div>
       <div className="grid grid-cols-2 gap-3">
         {edges.map(edge => (
-          <Input key={edge} label={edge[0]!.toUpperCase() + edge.slice(1) + ' (mm)'}
+          <Input key={path + '.' + edge} label={edge[0]!.toUpperCase() + edge.slice(1) + ' (mm)'}
             type="number" min={0} max={marginLimits[edge]} step={0.1} inputMode="decimal"
             defaultValue={0} error={result.error?.issues.find(issue => issue.path[0] === edge)?.message}
             {...register(path + '.' + edge, { valueAsNumber: true })} />

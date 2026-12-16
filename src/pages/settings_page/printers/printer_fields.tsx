@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { printTarget } from '../../../utils/printer_calibration';
 import Input from '../../../ui/input';
 import { useWatch } from 'react-hook-form';
+import PrinterPreview from './printer_preview';
 import ReceiptLayout from './receipt_layout';
 import type FormComponentProps from '../../../types/form_component_props';
 import type MenuCategory from '../../../types/menu_category';
@@ -9,15 +10,16 @@ import Checkbox from '../../../ui/checkbox';
 import PrinterCategories from './printer_categories';
 
 export default function PrinterFields({ categories, register, control, errors, setValue, destination }: FormComponentProps & { categories: MenuCategory[]; destination?: { printer: string; scope: string } }) {
-  const [width, setWidth] = useState<number>();
+  const [target, setTarget] = useState<Awaited<ReturnType<typeof printTarget>> | null>();
   const printer = destination?.printer;
   const scope = destination?.scope;
   useEffect(() => {
+    setTarget(undefined);
     if (!printer || !scope) return;
     let active = true;
-    void printTarget(scope, printer).then(({ calibration }) => {
-      if (active) setWidth(calibration.printableMm);
-    }).catch(() => { /* Printing probes the driver again before submission. */ });
+    void printTarget(scope, printer).then(result => {
+      if (active) setTarget(result);
+    }).catch(() => { if (active) setTarget(null); });
     return () => { active = false; };
   }, [scope, printer]);
   const selected = useWatch({ control, name: 'width' });
@@ -33,8 +35,10 @@ export default function PrinterFields({ categories, register, control, errors, s
       <div className="border-t border-border pt-4">
         <ReceiptLayout control={control} register={register} setValue={setValue}
           paper={Number(selected) === 32 ? '58' : '80'}
-          onPaper={value => setValue('width', value === '58' ? 32 : 48, { shouldDirty: true })} detected={width} />
+          onPaper={value => setValue('width', value === '58' ? 32 : 48, { shouldDirty: true })} detected={target?.calibration.printableMm} />
       </div>
+      {printer && scope && <PrinterPreview key={printer} control={control} target={target}
+        selected={Number(selected) === 32 ? 32 : 48} />}
     </>
   );
 }
