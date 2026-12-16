@@ -52,7 +52,7 @@ export default function SignupPage() {
           fields={({ register, errors }) => (
             <>
               <Input label="Your name" dir="auto" autoComplete="name" required autoFocus {...register('name')} error={fieldError(errors, 'name')} />
-              <Input label="Email" type="email" autoComplete="email" inputMode="email" required {...register('email')} error={fieldError(errors, 'email')} />
+              <Input label="Email" type="email" autoComplete="username" inputMode="email" required {...register('email')} error={fieldError(errors, 'email')} />
               <PasswordInput label="Password (at least 8 characters)" autoComplete="new-password" required {...register('password')} error={fieldError(errors, 'password')} />
             </>
           )}
