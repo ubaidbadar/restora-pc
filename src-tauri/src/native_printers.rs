@@ -264,6 +264,20 @@ pub fn native_desktop_ready(
         None | Some("react") => String::from("Restora POS - Ready"),
         _ => return Err(String::from("Unknown native startup stage")),
     };
+    // A window title is transient. Only an installed-app smoke test supplies
+    // a launch nonce, and only the trusted React mount may signal readiness.
+    if matches!(stage.as_deref(), None | Some("react"))
+        && let Ok(nonce) = std::env::var("RESTORA_SMOKE_NONCE")
+        && nonce.len() == 32
+        && nonce.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        let marker = std::env::temp_dir().join(format!("restora-ready-{}-{nonce}", std::process::id()));
+        match OpenOptions::new().write(true).create_new(true).open(marker) {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("Unable to signal React readiness: {e}")),
+        }
+    }
     webview.set_title(&title).map_err(|error| error.to_string())
 }
 
