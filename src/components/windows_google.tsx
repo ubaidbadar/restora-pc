@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router';
+import useAuthStore from '../store/auth_store';
+import toast from '../utils/toast';
 import authApi from '../config/auth_api';
 import GoogleIcon from '../icons/google_icon';
 import Button from '../ui/button';
@@ -16,6 +19,7 @@ const page = 'https://app.restora.live/desktop-login';
 /** Google stays in the system browser. The one-time device code stays in memory. */
 export default function WindowsGoogle({ next }: { next: string }) {
   const [state, setState] = useState<State>({});
+  const navigate = useNavigate();
   const request = state.request;
   const start = async () => {
     if (state.busy || request) return;
@@ -47,7 +51,14 @@ export default function WindowsGoogle({ next }: { next: string }) {
         }, { signal: controller.signal, timeout: 15000, validateStatus: status => status === 200 || status === 400 || status === 403 || status === 429 });
         if (controller.signal.aborted) return;
         if (data.signedIn === true) {
-          window.location.replace(next);
+          if (data.me) {
+            useAuthStore.getState().setMe(data.me);
+            navigate(next, { replace: true });
+          } else {
+            // Older servers return only signedIn; refresh the hash route and restore the new cookie.
+            window.location.hash = next;
+            window.location.reload();
+          }
           return;
         }
         if (data.error === 'slow_down') delay += 5000;
@@ -67,14 +78,22 @@ export default function WindowsGoogle({ next }: { next: string }) {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [request, next]);
+  }, [request, next, navigate]);
 
   return (
     <div className="flex flex-col gap-3">
       {request ? (
         <>
-          <p>Enter this code in your browser to sign in on this PC.</p>
+          <p>Sign in with your Google account in your browser, then enter this code on the Restora page.</p>
           <strong className="text-center text-2xl tracking-widest" role="status">{request.user_code}</strong>
+          <Button type="button" variant="outline" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(request.user_code);
+              toast.success('Code copied');
+            } catch {
+              toast.error('Could not copy the code. Type it in your browser.');
+            }
+          }}>Copy code</Button>
           <Button as="a" href={page} target="_blank" rel="noopener noreferrer" variant="outline">Open browser again</Button>
           <Button type="button" variant="primaryLink" onClick={() => setState({})}>Cancel</Button>
         </>
