@@ -2,7 +2,7 @@ import WindowsGoogle from './windows_google';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import authApi from '../config/auth_api';
-import useGet from '../hooks/useGet';
+import signInProviders from '../config/sign_in_providers';
 import GoogleIcon from '../icons/google_icon';
 import Button from '../ui/button';
 import getAxiosMessage from '../utils/get_axios_message';
@@ -36,14 +36,31 @@ export default function GoogleSignIn({ next, divider = true }: { next: string; d
   const [busy, setBusy] = useState(false);
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { data } = useGet<{ web: string[]; googleClientId?: string }>('/public/sign-in-providers');
+  const [data, setData] = useState(signInProviders.cached);
   const error = params.get('error');
   const adding = params.get('add') === '1';
   const desktop = (window as Window & { __RESTORA_DESKTOP__?: boolean }).__RESTORA_DESKTOP__ === true;
   const googleEnabled = data?.web?.includes('google');
+  const unavailable = data !== undefined && !googleEnabled;
+  // Keep the initial layout stable. A provider explicitly disabled at mount stays hidden;
+  // a later disabled response leaves a disabled button in place instead of moving the form.
+  const [showGoogle] = useState(!unavailable);
   const clientId = googleEnabled ? data?.googleClientId : undefined;
+  const loadGoogle = Boolean(clientId) || (!data && !desktop);
+  const dismissed = useRef(false);
   const signing = useRef(false);
   const stopPrompt = useRef<(() => void) | undefined>(undefined);
+
+  useEffect(() => {
+    if (data) return;
+    let active = true;
+    signInProviders.load().then((providers) => {
+      if (active) setData(providers);
+    }).catch((err) => {
+      if (active && navigator.onLine && !signing.current) toast.error(getAxiosMessage(err));
+    });
+    return () => { active = false; };
+  }, [data]);
 
   const completeOneTap = useEffectEvent(async (credential: string, nonce: string) => {
     if (signing.current) return;
@@ -67,7 +84,7 @@ export default function GoogleSignIn({ next, divider = true }: { next: string; d
 
   useEffect(() => {
     // Account addition must always let the user choose a different account explicitly.
-    if (desktop || !clientId || adding || error || !window.isSecureContext) return;
+    if (desktop || !loadGoogle || adding || error || !window.isSecureContext || dismissed.current) return;
     const browser = window as GoogleWindow;
     let active = true;
     let identity: GoogleIdentity | undefined;
@@ -76,9 +93,13 @@ export default function GoogleSignIn({ next, divider = true }: { next: string; d
       active = false;
       identity?.cancel();
     };
-    stopPrompt.current = stop;
+    const dismiss = () => {
+      dismissed.current = true;
+      stop();
+    };
+    stopPrompt.current = dismiss;
     const initialize = () => {
-      if (!active || signing.current) return;
+      if (!active || !clientId || signing.current || dismissed.current) return;
       identity = browser.google?.accounts?.id;
       if (!identity) return;
       try {
@@ -98,8 +119,8 @@ export default function GoogleSignIn({ next, divider = true }: { next: string; d
         // A browser may disallow One Tap. Keep the normal sign-in options.
       }
     };
-    // Load Google's official script only on eligible sign-in screens. If it is blocked,
-    // the existing button and form work exactly as before.
+    // Start downloading the official SDK while the public provider request is still pending.
+    // Never initialize or prompt until that request confirms Google is enabled.
     const existing = document.querySelector<HTMLScriptElement>(`script[src="${scriptUrl}"]`);
     const script = existing ?? document.createElement('script');
     if (browser.google?.accounts?.id) initialize();
@@ -112,7 +133,7 @@ export default function GoogleSignIn({ next, divider = true }: { next: string; d
       }
     }
     const onSubmit = (event: Event) => {
-      stop();
+      dismiss();
       if (signing.current) {
         event.preventDefault();
         event.stopPropagation();
@@ -125,32 +146,38 @@ export default function GoogleSignIn({ next, divider = true }: { next: string; d
       document.removeEventListener('submit', onSubmit, true);
       stopPrompt.current = undefined;
     };
-  }, [desktop, clientId, adding, error]);
+  }, [desktop, clientId, loadGoogle, adding, error]);
 
-  if (!googleEnabled) return null;
-  if (desktop) return <WindowsGoogle next={next} />;
+  if (!showGoogle) return null;
+  if (desktop) return <WindowsGoogle next={next} googleEnabled={data === undefined ? undefined : Boolean(googleEnabled)} divider={divider} />;
 
-  const signIn = () => {
-    if (signing.current) return;
+  const signIn = async () => {
+    if (signing.current || unavailable) return;
     signing.current = true;
+    dismissed.current = true;
     stopPrompt.current?.();
     setBusy(true);
-    return authApi
-      .post('/sign-in/social', {
+    try {
+      // An early click shares the already-running provider discovery request.
+      const providers = data ?? await signInProviders.load();
+      if (!providers.web?.includes('google')) {
+        setData(providers);
+        throw new Error('Google sign-in is unavailable. Use your email and password.');
+      }
+      const res = await authApi.post('/sign-in/social', {
         provider: 'google',
         callbackURL: `${window.location.origin}${next}`,
         errorCallbackURL: `${window.location.origin}${window.location.pathname}?next=${encodeURIComponent(next)}${adding ? '&add=1' : ''}`,
-      })
-      .then((res) => {
-        const url = new URL(res.data.url);
-        if (url.origin !== 'https://accounts.google.com') throw new Error('Could not open Google sign-in.');
-        window.location.assign(url.href);
-      })
-      .catch((err) => toast.error(getAxiosMessage(err)))
-      .finally(() => {
-        signing.current = false;
-        setBusy(false);
       });
+      const url = new URL(res.data.url);
+      if (url.origin !== 'https://accounts.google.com') throw new Error('Could not open Google sign-in.');
+      window.location.assign(url.href);
+    } catch (err) {
+      toast.error(getAxiosMessage(err));
+    } finally {
+      signing.current = false;
+      setBusy(false);
+    }
   };
 
   return (
@@ -160,9 +187,9 @@ export default function GoogleSignIn({ next, divider = true }: { next: string; d
           {GOOGLE_ERRORS[error] ?? 'Google sign-in did not finish. Please try again.'}
         </p>
       )}
-      <Button type="button" variant="outline" size="lg" className="w-full" disabled={busy} onClick={signIn}>
+      <Button type="button" variant="outline" size="lg" className="w-full" disabled={busy || unavailable} onClick={signIn}>
         <GoogleIcon />
-        {busy ? 'Signing in…' : 'Continue with Google'}
+        {unavailable ? 'Google sign-in unavailable' : busy ? 'Signing in…' : 'Continue with Google'}
       </Button>
       {divider && <p className="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">or</p>}
     </div>

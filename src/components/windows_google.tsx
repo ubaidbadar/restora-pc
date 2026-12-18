@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import useAuthStore from '../store/auth_store';
 import toast from '../utils/toast';
 import authApi from '../config/auth_api';
+import signInProviders from '../config/sign_in_providers';
 import GoogleIcon from '../icons/google_icon';
 import Button from '../ui/button';
 
@@ -17,14 +18,16 @@ const client_id = 'restora-windows';
 const page = 'https://app.restora.live/desktop-login';
 
 /** Google stays in the system browser. The one-time device code stays in memory. */
-export default function WindowsGoogle({ next }: { next: string }) {
+export default function WindowsGoogle({ next, googleEnabled, divider = true }: { next: string; googleEnabled: boolean | undefined; divider?: boolean }) {
   const [state, setState] = useState<State>({});
   const navigate = useNavigate();
   const request = state.request;
   const start = async () => {
-    if (state.busy || request) return;
+    if (state.busy || request || googleEnabled === false) return;
     setState({ busy: true });
     try {
+      // The button is available immediately; share any pending configuration request.
+      if (googleEnabled === undefined && !(await signInProviders.load()).web?.includes('google')) throw new Error();
       const { data } = await authApi.post<RequestCode>('/device/code', { client_id }, { timeout: 15000 });
       if (!data.device_code || !data.user_code || !Number.isFinite(data.expires_in)) throw new Error();
       setState({ request: data });
@@ -81,7 +84,7 @@ export default function WindowsGoogle({ next }: { next: string }) {
   }, [request, next, navigate]);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {request ? (
         <>
           <p>Sign in with your Google account in your browser, then enter this code on the Restora page.</p>
@@ -98,12 +101,12 @@ export default function WindowsGoogle({ next }: { next: string }) {
           <Button type="button" variant="primaryLink" onClick={() => setState({})}>Cancel</Button>
         </>
       ) : (
-        <Button type="button" variant="outline" size="lg" disabled={state.busy} onClick={start}>
-          <GoogleIcon />{state.busy ? 'Opening browser…' : 'Continue with Google'}
+        <Button type="button" variant="outline" size="lg" className="w-full" disabled={state.busy || googleEnabled === false} onClick={start}>
+          <GoogleIcon />{googleEnabled === false ? 'Google sign-in unavailable' : state.busy ? 'Opening browser…' : 'Continue with Google'}
         </Button>
       )}
       {state.error && <p role="status" className="text-sm text-muted">{state.error}</p>}
-      <p className="text-center text-sm text-muted">or</p>
+      {divider && <p className="flex items-center gap-3 text-xs text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">or</p>}
     </div>
   );
 }

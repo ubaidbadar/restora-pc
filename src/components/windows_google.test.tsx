@@ -31,7 +31,7 @@ it('opens the system browser, waits for explicit approval, then navigates with t
     .mockResolvedValueOnce({ data: { error: 'authorization_pending' } })
     .mockResolvedValueOnce({ data: { signedIn: true, me } });
 
-  render(<MemoryRouter initialEntries={['/login']}><WindowsGoogle next="/orders" /><Location /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/login']}><WindowsGoogle next="/orders" googleEnabled={true} /><Location /></MemoryRouter>);
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' })));
   expect(window.open).toHaveBeenCalledExactlyOnceWith('https://app.restora.live/desktop-login', '_blank', 'noopener,noreferrer');
   expect(screen.getByText('ABCD-EFGH')).toBeTruthy();
