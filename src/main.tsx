@@ -11,6 +11,7 @@ import toast from './utils/toast';
 import './index.css';
 import type Me from '@shared/me';
 import api from './config/api';
+import signInProviders from './config/sign_in_providers';
 import getCache from './store/get_cache';
 import useOutboxStore from './store/outbox_store';
 import type OutboxState from './types/outbox_state';
@@ -91,6 +92,12 @@ if (!isDesktop) launchQueue?.setConsumer(({ targetURL }) => {
     // Ignore malformed or external launch targets.
   }
 });
+
+// Warm the public sign-in settings for explicit auth routes without delaying session restoration.
+const authPath = isDesktop ? window.location.hash.slice(1).split('?')[0] : window.location.pathname;
+if (/^\/(login|signup)\/?$/i.test(authPath ?? '')) {
+  void signInProviders.load().catch(() => {});
+}
 
 // Start: what this device saved last time (the answers screens showed, the outbox), then who is signed in. Without
 // internet the last `/me` saved here keeps the person signed in, so the orders screen works offline.
